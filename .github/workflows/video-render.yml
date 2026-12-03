@@ -1,0 +1,44 @@
+name: Cloud video render
+# "צור סרטון בענן": הסרטון נוצר כאן ולא במחשב של הצופה (ראו scripts/video-render.mjs).
+# ה-Worker מפעיל את ה-workflow מיד כשנשלחת בקשה (אם הוגדר GITHUB_VIDEO_DISPATCH_TOKEN);
+# התזמון אוסף בקשות בכל מקרה. כשהתור ריק הריצה מסתיימת אחרי בדיקה קצרה.
+on:
+  schedule:
+    - cron: '*/5 * * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+  id-token: write
+concurrency:
+  group: gallery-video-render
+  cancel-in-progress: false
+jobs:
+  render:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      GALLERY_API_ORIGIN: https://simchas-gallery-api.0534169095.workers.dev
+    steps:
+      - name: Check the video queue
+        id: queue
+        run: |
+          count=$(curl -fsS "$GALLERY_API_ORIGIN/video/queue/size" | jq -r '.waiting // 0' || echo 1)
+          echo "waiting=$count" >> "$GITHUB_OUTPUT"
+      - if: steps.queue.outputs.waiting != '0'
+        uses: actions/checkout@v7
+      - if: steps.queue.outputs.waiting != '0'
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - if: steps.queue.outputs.waiting != '0'
+        run: npm ci --ignore-scripts
+      - if: steps.queue.outputs.waiting != '0'
+        name: Install browser and ffmpeg
+        run: |
+          npx playwright install --with-deps chromium
+          command -v ffmpeg || (sudo apt-get update && sudo apt-get install -y ffmpeg)
+      - if: steps.queue.outputs.waiting != '0'
+        name: Render queued videos
+        run: node scripts/video-render.mjs

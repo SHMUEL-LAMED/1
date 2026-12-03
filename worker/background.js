@@ -35,6 +35,9 @@ const BACKGROUND_REPOSITORY = "SHMUEL-LAMED/1";
 const BACKGROUND_REPOSITORY_ID = "1308950667";
 const BACKGROUND_OWNER_ID = "295421676";
 const BACKGROUND_WORKFLOW = "SHMUEL-LAMED/1/.github/workflows/background-jobs.yml@refs/heads/main";
+// יצירת סרטונים בענן (video-render.yml) מקבלת את אותו אסימון, ורק לנתיבי /video.
+const VIDEO_RENDER_WORKFLOW = "SHMUEL-LAMED/1/.github/workflows/video-render.yml@refs/heads/main";
+const BACKGROUND_WORKFLOWS = [BACKGROUND_WORKFLOW, VIDEO_RENDER_WORKFLOW];
 const backgroundActors = new WeakMap();
 let githubJwksCache = null;
 const BACKGROUND_JOB_NAMES = ["titles", "faces", "variants", "dates", "drive"];
@@ -71,7 +74,7 @@ async function verifyGithubBackgroundToken(request, env) {
   if (header.alg !== "RS256" || !header.kid || claims.iss !== "https://token.actions.githubusercontent.com" ||
       claims.aud !== `${publicApiOrigin(request, env)}/background` || claims.repository !== BACKGROUND_REPOSITORY ||
       claims.repository_id !== BACKGROUND_REPOSITORY_ID || claims.repository_owner_id !== BACKGROUND_OWNER_ID ||
-      claims.workflow_ref !== BACKGROUND_WORKFLOW || claims.ref !== "refs/heads/main" ||
+      !BACKGROUND_WORKFLOWS.includes(claims.workflow_ref) || claims.ref !== "refs/heads/main" ||
       !["schedule", "workflow_dispatch", "push"].includes(claims.event_name) ||
       !Number.isFinite(claims.exp) || claims.exp <= now || claims.exp > now + 900 ||
       !Number.isFinite(claims.iat) || claims.iat > now + 30 || claims.iat < now - 900 ||
@@ -104,13 +107,21 @@ async function backgroundSession(request, env) {
     // OIDC כבר אומת. הרשאת קריאה קצרה מאפשרת אבחון בזמן שמכסת הכתיבה חסומה.
     writeQuotaExhausted = true;
   }
-  const payload = { scope: "gallery-maintenance", readOnly: writeQuotaExhausted, runId: String(claims.run_id || ""), exp: Math.floor(Date.now() / 1000) + 1800 };
+  const payload = { scope: claims.workflow_ref === VIDEO_RENDER_WORKFLOW ? "gallery-video" : "gallery-maintenance", readOnly: writeQuotaExhausted, runId: String(claims.run_id || ""), exp: Math.floor(Date.now() / 1000) + 1800 };
   const encoded = base64UrlEncode(new TextEncoder().encode(JSON.stringify(payload)));
   // הפרדת חתימה מאסימוני משתמש: שינוי bg1 ל-v1 אינו מעניק כניסה לחשבון.
   const signature = await signSessionPayload(env, `background:${encoded}`);
   const response = json(request, { success: true, token: `bg1.${encoded}.${signature}`, expiresAt: payload.exp * 1000, writeQuotaExhausted });
   response.headers.set("Cache-Control", "no-store");
   return response;
+}
+
+// תהליך הסרטונים: קריאת התמונות המאושרות ותור הסרטונים בלבד.
+function videoRendererAllowedPath(method, path) {
+  if (method === "GET") return /^\/data\/images\/[^/]+$/.test(path) || /^\/media\/(approved|variants)\//.test(path) || /^\/video\/jobs\/vj_[0-9a-f]{24}\/music$/.test(path);
+  if (method === "POST") return path === "/video/queue/next" || /^\/video\/jobs\/vj_[0-9a-f]{24}\/(progress|finish|upload\/start|upload\/complete)$/.test(path);
+  if (method === "PUT") return /^\/video\/jobs\/vj_[0-9a-f]{24}\/upload\/part$/.test(path);
+  return false;
 }
 
 function backgroundAllowedPath(method, path) {
@@ -129,13 +140,14 @@ async function authorizeBackgroundRequest(request, env, path) {
   const parts = token.split(".");
   let payload;
   try { payload = JSON.parse(new TextDecoder().decode(base64UrlDecodeToBytes(parts[1]))); } catch {}
-  if (parts.length !== 3 || payload?.scope !== "gallery-maintenance" || !Number.isFinite(payload?.exp) || payload.exp * 1000 <= Date.now() ||
+  if (parts.length !== 3 || !["gallery-maintenance", "gallery-video"].includes(payload?.scope) || !Number.isFinite(payload?.exp) || payload.exp * 1000 <= Date.now() ||
       !constantTimeHexEqual(parts[2] || "", await signSessionPayload(env, `background:${parts[1]}`))) {
     throw apiError("הרשאת תהליך הרקע פגה.", 401, "background_session_expired");
   }
   // הגיבוי אינו כותב ל-D1, ולכן הוא רץ גם כשמכסת הכתיבה חסומה — אז הוא חשוב במיוחד.
   if (payload.readOnly && request.method !== "GET" && !["/background/ai-check", "/maintenance/backup"].includes(path)) throw apiError("מכסת הכתיבה תתחדש אוטומטית.",403,"background_write_quota_paused");
-  if (!backgroundAllowedPath(request.method, path)) throw apiError("פעולה זו אינה מורשית לתהליך הרקע.", 403, "background_scope_denied");
+  const allowed = payload.scope === "gallery-video" ? videoRendererAllowedPath(request.method, path) : backgroundAllowedPath(request.method, path);
+  if (!allowed) throw apiError("פעולה זו אינה מורשית לתהליך הרקע.", 403, "background_scope_denied");
   const actor = { uid: "background-worker", email: "background@internal.invalid", role: "admin", status: "approved", initialAdmin: false, idToken: token,
     account: { localId: "background-worker", email: "background@internal.invalid", displayName: "תהליך רקע בענן" } };
   backgroundActors.set(request, actor);
@@ -227,6 +239,7 @@ export {
   BACKGROUND_REPOSITORY_ID,
   BACKGROUND_OWNER_ID,
   BACKGROUND_WORKFLOW,
+  VIDEO_RENDER_WORKFLOW,
   backgroundActors,
   githubJwksCache,
   BACKGROUND_JOB_NAMES,
@@ -235,6 +248,7 @@ export {
   verifyGithubBackgroundToken,
   backgroundSession,
   backgroundAllowedPath,
+  videoRendererAllowedPath,
   authorizeBackgroundRequest,
   backgroundConfig,
   backgroundStatus,

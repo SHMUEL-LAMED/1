@@ -1,5 +1,5 @@
-// יוצר הסרטונים: מעמוד האירוע ומהבחירה המרובה. הבדיקה מקליטה סרטון קצר
-// באמת (MediaRecorder של Chromium) ובודקת שהתקבל קובץ וידאו שניתן לנגן.
+// יוצר הסרטונים: מעמוד האירוע ומהבחירה המרובה. התצוגה המקדימה מצוירת
+// בדפדפן; "צור סרטון בענן" שולח בקשה ל-Worker (כאן מדומה) ולא מקליט במכשיר.
 import { test, expect, seedSession, imageRecord, DEFAULT_FOLDERS } from './fixtures.mjs';
 
 const EVENT_FOLDERS = DEFAULT_FOLDERS.map(folder => (folder.id === '2' ? { ...folder, isDefault: false } : folder));
@@ -9,7 +9,7 @@ function openEventPage(page, folderName) {
         .locator('button[aria-label^="פתיחת עמוד האירוע"]').click();
 }
 
-test('סרטון מעמוד האירוע: תצוגה מקדימה, הקלטה, נגינה והורדה', async ({ page, worker }) => {
+test('סרטון מעמוד האירוע: תצוגה מקדימה, ושליחה ליצירה בענן', async ({ page, worker }) => {
     test.setTimeout(90_000);
     worker.seedFolders(EVENT_FOLDERS).seedImages([
         imageRecord(1, { folderId: '2', title: 'פתיחת הארון', caption: 'כל הקהל עומד' }),
@@ -44,21 +44,20 @@ test('סרטון מעמוד האירוע: תצוגה מקדימה, הקלטה, �
     });
     expect(painted).toBeGreaterThan(50);
 
-    await dialog.getByRole('button', { name: 'צור סרטון' }).click();
-    await expect(dialog).toHaveAttribute('data-mode', 'recording');
-    const result = dialog.locator('#videoMakerResult');
-    await expect(result).toBeVisible({ timeout: 30_000 });
-    await expect(dialog.locator('#videoMakerResultMeta')).toContainText(/MP4|WebM/);
-    const video = await result.evaluate(element => new Promise(resolve => {
-        const done = () => resolve({ ready: element.readyState, width: element.videoWidth, height: element.videoHeight });
-        if (element.readyState >= 1) done(); else element.addEventListener('loadedmetadata', done, { once: true });
-    }));
-    expect(video).toMatchObject({ width: 1280, height: 720 });
-
-    const downloadPromise = page.waitForEvent('download');
-    await dialog.getByRole('button', { name: 'הורדת הסרטון' }).click();
-    const download = await downloadPromise;
-    expect(download.suggestedFilename()).toMatch(/^טיולים וסיורים\.(mp4|webm)$/);
+    let sent = null;
+    await page.route('**/video/jobs', async route => {
+        if (route.request().method() === 'POST') {
+            const body = route.request().postDataBuffer().toString('utf8');
+            sent = JSON.parse(/name="job"\r\n\r\n([\s\S]*?)\r\n--/.exec(body)[1]);
+            return route.fulfill({ json: { success: true, skipped: 0, job: { id: 'vj_' + '0'.repeat(24), status: 'queued', title: 'טיולים וסיורים', itemCount: 2, progress: 0 } } });
+        }
+        return route.fulfill({ json: { success: true, jobs: [{ id: 'vj_' + '1'.repeat(24), status: 'done', title: 'סרטון קודם', size: 3 * 1024 * 1024, progress: 1 }] } });
+    });
+    await dialog.getByRole('button', { name: 'צור סרטון בענן' }).click();
+    await expect(dialog.locator('#videoMakerCloudList')).toContainText('ממתין בתור');
+    expect(sent).toMatchObject({ title: 'טיולים וסיורים', imageIds: ['img_e2e_1', 'img_e2e_2'], options: { slideSeconds: 2, titleCard: false, transition: 'circle' } });
+    // במכשיר לא נוצרה הקלטה.
+    await expect(dialog.locator('#videoMakerResultBox')).toBeHidden();
 });
 
 test('סרטון מהבחירה המרובה נפתח עם הנבחרים בלבד, וסגירה עוצרת אותו', async ({ page, worker }) => {

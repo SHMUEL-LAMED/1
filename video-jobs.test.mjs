@@ -1,0 +1,45 @@
+// תור הסרטונים בענן (worker/video.js) והרשאות תהליך הסרטונים (worker/background.js).
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { sanitizeVideoJobOptions, sanitizeVideoBrand, publicVideoJob, VIDEO_JOB_KEEP_MS } from './worker/video.js';
+import { videoRendererAllowedPath, backgroundAllowedPath } from './worker/background.js';
+import { ffmpegArgs } from './scripts/video-render.mjs';
+
+test('האפשרויות והלוגו מסוננים לערכים פשוטים בלבד', () => {
+    assert.deepEqual(sanitizeVideoJobOptions({ transition: 'circle<script>', slideSeconds: 3, logo: false, evil: 'x', aspect: { a: 1 } }),
+        { transition: 'circlescript', slideSeconds: 3, logo: false });
+    const brand = sanitizeVideoBrand({ text: 'גלריה\n', position: 'bottom-left', opacity: 0.5, nested: { a: 1 }, 'bad key': 1 });
+    assert.deepEqual(brand, { text: 'גלריה', position: 'bottom-left', opacity: 0.5 });
+});
+
+test('המצב הציבורי של בקשה: בלי מזהי תמונות, ותוקף לסרטון מוכן', () => {
+    const job = publicVideoJob('vj_' + 'a'.repeat(24), { status: 'done', title: 'אירוע', imageIds: ['1', '2'], createdAt: 1, updatedAt: 5, finishedAt: 10, size: 99, progress: 1 });
+    assert.equal(job.itemCount, 2);
+    assert.equal(job.expiresAt, 10 + VIDEO_JOB_KEEP_MS);
+    assert.equal(job.imageIds, undefined);
+    assert.equal(publicVideoJob('x', { status: 'failed', error: 'שגיאה' }).error, 'שגיאה');
+});
+
+test('תהליך הסרטונים מוגבל לתמונות מאושרות ולתור הסרטונים', () => {
+    const id = 'vj_' + 'b'.repeat(24);
+    assert.ok(videoRendererAllowedPath('POST', '/video/queue/next'));
+    assert.ok(videoRendererAllowedPath('GET', '/data/images/img_1'));
+    assert.ok(videoRendererAllowedPath('PUT', `/video/jobs/${id}/upload/part`));
+    assert.ok(videoRendererAllowedPath('POST', `/video/jobs/${id}/finish`));
+    assert.ok(!videoRendererAllowedPath('GET', '/data/pendingImages/img_1'));
+    assert.ok(!videoRendererAllowedPath('GET', '/data/userProfiles/u1'));
+    assert.ok(!videoRendererAllowedPath('POST', '/maintenance/backup'));
+    assert.ok(!videoRendererAllowedPath('GET', `/video/jobs/${id}/file`));
+    // תהליך הרקע הרגיל אינו נוגע בתור הסרטונים.
+    assert.ok(!backgroundAllowedPath('POST', '/video/queue/next'));
+});
+
+test('ffmpeg: MP4 עם faststart, ומוזיקה בלולאה עם עמעום רק כשנשלחה', () => {
+    const plain = ffmpegArgs({ input: 'in.webm', output: 'out.mp4', duration: 10 });
+    assert.ok(plain.includes('libx264') && plain.includes('+faststart'));
+    assert.ok(!plain.includes('-stream_loop'));
+    const withMusic = ffmpegArgs({ input: 'in.webm', music: 'm', output: 'out.mp4', duration: 10 }).join(' ');
+    assert.match(withMusic, /-stream_loop -1 -i m/);
+    assert.match(withMusic, /afade=t=out:st=7\.80:d=2\.2/);
+    assert.match(withMusic, /-t 10\.00/);
+});

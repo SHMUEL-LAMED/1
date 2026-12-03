@@ -1284,6 +1284,11 @@
                             <div class="progress-track"><div id="videoMakerProgressBar" class="progress-bar"></div></div>
                             <p id="videoMakerStatus" class="u-num" role="status" aria-live="polite"></p>
                         </div>
+                        <div id="videoMakerCloudBox" class="video-maker-cloud" hidden>
+                            <h4><i data-lucide="cloud" class="w-4 h-4"></i> הסרטונים שלי בענן</h4>
+                            <ul id="videoMakerCloudList" class="video-maker-cloud-list" aria-live="polite"></ul>
+                            <p class="field-hint">סרטון מוכן נשמר להורדה 7 ימים ואז נמחק.</p>
+                        </div>
                         <div id="videoMakerResultBox" class="video-maker-result" hidden>
                             <video id="videoMakerResult" controls playsinline></video>
                             <div class="video-maker-result-row">
@@ -1315,14 +1320,14 @@
                         <label class="field"><span class="field-label">מוזיקת רקע (רשות, מהמכשיר שלך)</span>
                             <input type="file" id="videoMakerMusic" accept="audio/*">
                         </label>
-                        <p class="field-hint">הסרטון נוצר במכשיר שלך בזמן אמת — השאירו את הלשונית פתוחה עד הסוף. שום קובץ אינו נשלח לשרת.</p>
+                        <p class="field-hint">הסרטון נוצר בענן ולא במכשיר שלך — אפשר לסגור את החלון ואת הדפדפן. כשיהיה מוכן (MP4) הוא יופיע כאן להורדה. התצוגה המקדימה בלבד מתנגנת במכשיר.</p>
                     </form>
                 </div>
             </div>
             <div class="modal-foot">
                 <button type="button" id="videoMakerStopBtn" onclick="stopVideoMaker()" class="btn btn-secondary" hidden><i data-lucide="square" class="w-4 h-4"></i> עצור</button>
                 <button type="button" id="videoMakerPreviewBtn" onclick="previewVideoMaker()" class="btn btn-secondary"><i data-lucide="play" class="w-4 h-4"></i> תצוגה מקדימה</button>
-                <button type="button" id="videoMakerRecordBtn" onclick="recordVideoMaker()" class="btn btn-primary"><i data-lucide="clapperboard" class="w-4 h-4"></i> צור סרטון</button>
+                <button type="button" id="videoMakerCloudBtn" onclick="sendCloudVideoMaker()" class="btn btn-primary"><i data-lucide="cloud-upload" class="w-4 h-4"></i> צור סרטון בענן</button>
             </div>
         </div>
     </div>

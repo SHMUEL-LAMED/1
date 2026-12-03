@@ -107,7 +107,7 @@ function setBusy(busy, mode = '') {
     const modal = $('videoMakerModal');
     modal?.setAttribute('aria-busy', String(Boolean(busy)));
     modal?.setAttribute('data-mode', mode || 'idle');
-    for (const id of ['videoMakerPreviewBtn', 'videoMakerRecordBtn']) {
+    for (const id of ['videoMakerPreviewBtn', 'videoMakerRecordBtn', 'videoMakerCloudBtn']) {
         const button = $(id);
         if (button) button.disabled = Boolean(busy);
     }
@@ -929,6 +929,8 @@ function openDialog(album) {
     setBusy(false);
     updateSummary();
     window.openModal('videoMakerModal');
+    renderCloudJobs();
+    refreshCloudJobs().catch(() => {});
     window.scheduleIconRefresh?.();
 }
 
@@ -958,6 +960,237 @@ window.openSelectionVideoMaker = function() {
     openDialog({ title: folder?.name || 'רגעים נבחרים', subtitle: '', records, expected: records.length });
 };
 
+// --- סרטון בענן: שליחה, מעקב והורדה ---
+// "צור סרטון" שולח את הבקשה ל-Worker, והסרטון נוצר ב-GitHub Actions
+// (scripts/video-render.mjs) — לא במכשיר. אפשר לסגור את החלון ולחזור אחר כך.
+
+const CLOUD_POLL_MS = 15_000;
+const CLOUD_STATUS = { queued: 'ממתין בתור', rendering: 'נוצר בענן', done: 'מוכן', failed: 'נכשל' };
+let cloudJobs = [];
+let cloudPoll = 0;
+let cloudSending = false;
+
+function stopCloudPolling() {
+    clearTimeout(cloudPoll);
+    cloudPoll = 0;
+}
+
+function scheduleCloudPolling() {
+    stopCloudPolling();
+    const modalOpen = !$('videoMakerModal')?.classList.contains('hidden');
+    if (!modalOpen || !cloudJobs.some(job => ['queued', 'rendering'].includes(job.status))) return;
+    cloudPoll = setTimeout(() => { refreshCloudJobs().catch(() => {}); }, CLOUD_POLL_MS);
+}
+
+async function downloadCloudVideo(job, button) {
+    if (button) button.disabled = true;
+    try {
+        const token = await window.getFirebaseIdToken();
+        const response = await fetch(`${window.R2_WORKER_BASE_URL}/video/jobs/${encodeURIComponent(job.id)}/file`, { headers: { Authorization: `Bearer ${token}` } });
+        if (!response.ok) throw new Error(`download_${response.status}`);
+        const blob = await response.blob();
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = videoFileName(job.title, 'video/mp4');
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 60_000);
+        window.countUsage?.('downloads');
+    } catch (error) {
+        console.warn('Cloud video download failed', error);
+        window.showNotification('הורדת הסרטון נכשלה. נסה שוב.', false);
+    } finally {
+        if (button) button.disabled = false;
+    }
+}
+
+async function deleteCloudVideo(job) {
+    try {
+        await window.r2Request(`/video/jobs/${encodeURIComponent(job.id)}`, { method: 'DELETE' });
+        cloudJobs = cloudJobs.filter(item => item.id !== job.id);
+        renderCloudJobs();
+    } catch (error) {
+        window.showNotification(error.message || 'המחיקה נכשלה.', false);
+    }
+}
+
+function renderCloudJobs() {
+    const box = $('videoMakerCloudBox');
+    const list = $('videoMakerCloudList');
+    if (!box || !list) return;
+    box.hidden = !cloudJobs.length;
+    list.replaceChildren(...cloudJobs.map(job => {
+        const row = document.createElement('li');
+        row.className = 'video-maker-cloud-row';
+        row.dataset.status = job.status;
+        const text = document.createElement('span');
+        text.className = 'video-maker-cloud-text';
+        const name = document.createElement('strong');
+        name.textContent = job.title;
+        const status = document.createElement('span');
+        status.className = 'u-num';
+        let label = CLOUD_STATUS[job.status] || job.status;
+        if (job.status === 'rendering' && job.progress) label += ` · ${Math.round(job.progress * 100)}%`;
+        if (job.status === 'done' && job.size) label += ` · ${(job.size / 1024 / 1024).toFixed(1)}MB`;
+        if (job.status === 'failed' && job.error) label += ` · ${job.error}`;
+        status.textContent = label;
+        text.append(name, status);
+        row.append(text);
+        if (job.status === 'done') {
+            const download = document.createElement('button');
+            download.type = 'button';
+            download.className = 'btn btn-primary';
+            download.textContent = 'הורדה';
+            download.onclick = () => downloadCloudVideo(job, download);
+            row.append(download);
+        }
+        if (job.status !== 'rendering') {
+            const remove = document.createElement('button');
+            remove.type = 'button';
+            remove.className = 'btn btn-secondary';
+            remove.textContent = 'מחיקה';
+            remove.setAttribute('aria-label', `מחיקת הסרטון ${job.title}`);
+            remove.onclick = () => deleteCloudVideo(job);
+            row.append(remove);
+        }
+        return row;
+    }));
+}
+
+async function refreshCloudJobs() {
+    if (!approvedViewerUid()) return;
+    const before = new Map(cloudJobs.map(job => [job.id, job.status]));
+    try {
+        const payload = await window.r2Request('/video/jobs');
+        cloudJobs = Array.isArray(payload?.jobs) ? payload.jobs : [];
+    } catch (error) {
+        console.warn('Cloud video list failed', error);
+    }
+    for (const job of cloudJobs) {
+        if (job.status === 'done' && before.get(job.id) && before.get(job.id) !== 'done') {
+            window.showNotification(`הסרטון "${job.title}" מוכן להורדה!`, true);
+        }
+    }
+    renderCloudJobs();
+    scheduleCloudPolling();
+}
+
+async function sendCloudVideo() {
+    if (!pendingAlbum || cloudSending || player || activeJob) return;
+    if (!pendingAlbum.ownerUid || pendingAlbum.ownerUid !== approvedViewerUid()) {
+        resetVideoMaker();
+        return;
+    }
+    const options = readForm();
+    writePrefs(options);
+    cloudSending = true;
+    setBusy(true, 'cloud');
+    try {
+        const job = { cancelled: false, aborts: new Set() };
+        activeJob = job;
+        const records = await albumRecords(pendingAlbum, job);
+        activeJob = null;
+        if (job.cancelled) return;
+        const prepared = prepareVideoItems(records);
+        if (!prepared.items.length) {
+            window.showNotification('אין באלבום תמונות שאפשר להכניס לסרטון.', false);
+            return;
+        }
+        setProgress('שולח את הבקשה לענן…', 0.5);
+        const brand = await loadBrandSettings();
+        const form = new FormData();
+        form.append('job', JSON.stringify({
+            title: pendingAlbum.title,
+            subtitle: pendingAlbum.subtitle || '',
+            options,
+            brand,
+            imageIds: prepared.items.map(item => item.id)
+        }));
+        const music = $('videoMakerMusic')?.files?.[0];
+        if (music) form.append('music', music, music.name);
+        const payload = await window.r2Request('/video/jobs', { method: 'POST', body: form, timeoutMs: 120_000 });
+        setProgress('');
+        const skipped = Number(payload?.skipped) || 0;
+        window.showNotification(
+            `הסרטון נוצר עכשיו בענן. אפשר לסגור את החלון — כשיהיה מוכן הוא יופיע כאן להורדה.${skipped ? ` (${skipped} פריטים שאינם מאושרים לא נכללו.)` : ''}`,
+            true
+        );
+        if (payload?.job) cloudJobs = [payload.job, ...cloudJobs.filter(item => item.id !== payload.job.id)];
+        renderCloudJobs();
+        scheduleCloudPolling();
+    } catch (error) {
+        setProgress('');
+        window.showNotification(error.message || 'שליחת הסרטון לענן נכשלה. נסה שוב.', false);
+    } finally {
+        activeJob = null;
+        cloudSending = false;
+        setBusy(false);
+    }
+}
+
+window.sendCloudVideoMaker = sendCloudVideo;
+
+// --- ציור בענן ---
+// video-render.yml פותח דף ריק עם Canvas בשם videoMakerCanvas וקורא לפונקציה
+// הזו: אותו ציור בדיוק, אבל בלי חלון, בלי בדיקת צופה ובלי מוזיקה (המוזיקה
+// מתווספת ב-ffmpeg). מחזיר את ההקלטה כ-Blob.
+window.renderVideoHeadless = async function({ title, subtitle = '', records, options, brandText = '', brand = {}, onProgress } = {}) {
+    const normalized = normalizeVideoOptions(options);
+    const job = { cancelled: false, aborts: new Set() };
+    const prepared = prepareVideoItems(records);
+    const bitmaps = new Map();
+    let next = 0;
+    let done = 0;
+    const loadOne = async () => {
+        while (next < prepared.items.length) {
+            const item = prepared.items[next++];
+            try { bitmaps.set(item.id, await loadImage(item.src, job)); } catch (error) { console.warn('Cloud video: image failed', item.id, error?.message); }
+            done += 1;
+            onProgress?.('loading', done / prepared.items.length);
+        }
+    };
+    await Promise.all(Array.from({ length: Math.min(LOAD_CONCURRENCY, prepared.items.length) }, loadOne));
+    const items = prepared.items.filter(item => bitmaps.has(item.id));
+    if (!items.length) throw new Error('אף תמונה לא נטענה.');
+    pendingAlbum = { title: title || 'סרטון', subtitle, key: 'cloud' };
+    brandSettings = { ...brand, text: brandText };
+    assets = { key: 'cloud', items, bitmaps, seed: hashSeed(`${pendingAlbum.title}|${items.map(item => item.id).join(',')}`) };
+    try {
+        const { stage, ctx } = buildRenderContext(normalized, false);
+        const duration = ctx.timeline.duration;
+        const mimeType = pickRecorderType(type => MediaRecorder.isTypeSupported(type));
+        const stream = stage.canvas.captureStream(VIDEO_FPS);
+        const recorder = new MediaRecorder(stream, { ...(mimeType ? { mimeType } : {}), videoBitsPerSecond: 12_000_000 });
+        const chunks = [];
+        recorder.ondataavailable = event => { if (event.data?.size) chunks.push(event.data); };
+        const stopped = new Promise(resolve => { recorder.onstop = resolve; });
+        renderFrame(stage, ctx, 0);
+        recorder.start(1000);
+        const startedAt = performance.now();
+        await new Promise(resolve => {
+            const tick = () => {
+                const elapsed = (performance.now() - startedAt) / 1000;
+                renderFrame(stage, ctx, Math.min(elapsed, duration));
+                onProgress?.('recording', Math.min(1, elapsed / duration));
+                if (elapsed >= duration) { setTimeout(resolve, 250); return; }
+                requestAnimationFrame(tick);
+            };
+            requestAnimationFrame(tick);
+        });
+        recorder.stop();
+        await stopped;
+        stream.getTracks().forEach(track => track.stop());
+        const type = recorder.mimeType || mimeType || 'video/webm';
+        return { blob: new Blob(chunks, { type }), type, duration, items: items.length, skipped: prepared.items.length - items.length };
+    } finally {
+        releaseAssets();
+        pendingAlbum = null;
+        brandSettings = null;
+    }
+};
+
 window.previewVideoMaker = () => play({ record: false });
 window.recordVideoMaker = () => play({ record: true });
 
@@ -976,6 +1209,9 @@ window.stopVideoMaker = function() {
 
 function resetVideoMaker() {
     window.stopVideoMaker();
+    stopCloudPolling();
+    cloudJobs = [];
+    renderCloudJobs();
     releaseAssets();
     clearResult();
     pendingAlbum = null;
