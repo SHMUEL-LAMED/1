@@ -110,3 +110,10 @@ test("עזרים: עקומות, זרע, סוג הקלטה, שם קובץ ומש�
     assert.equal(videoFileName("", "video/webm"), "סרטון.webm");
     assert.equal(formatDuration(75.4), "1:15");
 });
+
+test('יצירה בענן: קובץ המקור באיכות מלאה, והתצוגה הבינונית רק כגיבוי', async () => {
+    const { prepareVideoItems } = await import('./video-maker.js');
+    const record = { id: 'a', url: 'https://api.test/media/approved/a.jpg', variants: { medium: { url: 'https://api.test/media/variants/a-m.webp' } } };
+    assert.equal(prepareVideoItems([record], { preferOriginal: true }).items[0].src, 'https://api.test/media/approved/a.jpg');
+    assert.equal(prepareVideoItems([{ ...record, url: '' }], { preferOriginal: true }).items[0].src, 'https://api.test/media/variants/a-m.webp');
+});

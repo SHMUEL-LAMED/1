@@ -89,14 +89,16 @@ function safeId(value) {
 
 // המקור לשקופית: התצוגה הבינונית (1280px) — חדה מספיק ל-720p ו-1080 בריבוע,
 // וקלה בהרבה מהמקור; בלעדיה המקור. סרטון — הפוסטר שלו (תמונה, לא הסרטון).
-export function pickVideoSource(record, sanitize = secureUrl) {
+// preferOriginal (יצירה בענן): קובץ המקור השמור בענן באיכות מלאה, והתצוגה הבינונית רק כגיבוי.
+export function pickVideoSource(record, sanitize = secureUrl, { preferOriginal = false } = {}) {
     if (isVideoLikeRecord(record)) return pickPosterSource(record, sanitize);
+    if (preferOriginal) return sanitize(record?.url) || variantEntry(record, 'medium')?.url || '';
     return variantEntry(record, 'medium')?.url || sanitize(record?.url);
 }
 
 // הפריטים שייכנסו לסרטון: בלי כפילויות, לפי סדר הצילום, רק מי שיש לו תמונה,
 // ועד max. skipped — בלי תמונה; truncated — מה שנחתך בתקרה.
-export function prepareVideoItems(records, { sanitize = secureUrl, max = VIDEO_MAX_ITEMS } = {}) {
+export function prepareVideoItems(records, { sanitize = secureUrl, max = VIDEO_MAX_ITEMS, preferOriginal = false } = {}) {
     const seen = new Set();
     const list = [];
     for (const record of Array.isArray(records) ? records : []) {
@@ -109,7 +111,7 @@ export function prepareVideoItems(records, { sanitize = secureUrl, max = VIDEO_M
     const items = [];
     let skipped = 0;
     for (const record of list) {
-        const src = pickVideoSource(record, sanitize);
+        const src = pickVideoSource(record, sanitize, { preferOriginal });
         if (!src) { skipped += 1; continue; }
         const caption = String(record?.caption ?? '').replace(/\s+/g, ' ').trim();
         const title = String(record?.title ?? '').replace(/\s+/g, ' ').trim();

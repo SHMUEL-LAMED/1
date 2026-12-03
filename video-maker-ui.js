@@ -21,7 +21,7 @@ import {
 import { drawBrandMark } from './brand-mark.js';
 
 const LOAD_CONCURRENCY = 4;
-const IMAGE_TIMEOUT_MS = 30_000;
+const IMAGE_TIMEOUT_MS = 90_000; // קובץ מקור גדול בענן
 // תמונה גדולה מזה מוקטנת בטעינה: מספיק לחדות של 1280px עם זום, וחוסך זיכרון בטלפון.
 const MAX_BITMAP_SIDE = 1920;
 
@@ -1139,7 +1139,7 @@ window.sendCloudVideoMaker = sendCloudVideo;
 window.renderVideoHeadless = async function({ title, subtitle = '', records, options, brandText = '', brand = {}, onProgress } = {}) {
     const normalized = normalizeVideoOptions(options);
     const job = { cancelled: false, aborts: new Set() };
-    const prepared = prepareVideoItems(records);
+    const prepared = prepareVideoItems(records, { preferOriginal: true });
     const bitmaps = new Map();
     let next = 0;
     let done = 0;
