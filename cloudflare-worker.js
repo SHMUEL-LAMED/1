@@ -1,6 +1,7 @@
 // נקודת הכניסה של ה-Worker: פריקת בקשות ה-proxy וניתוב כל הנתיבים.
 // הלוגיקה עצמה מחולקת למודולים בתיקייה worker/ (ראו README). בפריסה הכול
 // נארז לקובץ ESM יחיד (scripts/bundle-worker.mjs), כי ה-Action מעלה מודול אחד.
+import { handleVideoRequest } from "./worker/video.js";
 import {
   createAlbumPdf,
   serveAlbumPdf
@@ -222,6 +223,10 @@ export default {
           (request.method === "DELETE" && url.pathname.startsWith("/admin/user-notes/"))) return await adminUserNotes(request, env, url);
       if (url.pathname === '/admin/ai-settings' && ['GET', 'PUT'].includes(request.method)) return await aiProviderSettings(request, env);
       if (url.pathname === '/admin/ai-settings/test' && request.method === 'POST') return await aiProviderSettings(request, env);
+      if (url.pathname.startsWith("/video/")) {
+        const videoResponse = await handleVideoRequest(request, env, url, ctx);
+        if (videoResponse) return videoResponse;
+      }
       if (url.pathname.startsWith("/data/")) {
         return await handleDataRequest(request, env, url, ctx);
       }
@@ -245,7 +250,7 @@ export default {
             "resumable-uploads", "face-people", "face-find-me",
             "d1-daily-backups", "trash-auto-purge", "maintenance-alerts", "broken-links-report",
             "usage-stats", "storage-report", "users-batch", "admin-user-notes", "media-placeholders",
-            "my-uploads", "upload-duplicates", "face-manual-tags", "event-invites",
+            "my-uploads", "upload-duplicates", "face-manual-tags", "event-invites", "cloud-video-render",
             ...(streamConfig(env) ? ["cloudflare-stream"] : [])
           ],
           streamEnabled: Boolean(streamConfig(env)),

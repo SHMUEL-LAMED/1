@@ -148,6 +148,21 @@
   background: color-mix(in srgb, var(--accent-tint-1) 80%, transparent);
   box-shadow: var(--shadow-2);
 }
+
+.video-maker-cloud {
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--line-accent);
+  border-radius: var(--r-lg);
+  background: color-mix(in srgb, var(--accent-tint-1) 60%, transparent);
+}
+.video-maker-cloud h4 { display: flex; align-items: center; gap: 6px; margin: 0; font-weight: 700; }
+.video-maker-cloud-list { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.video-maker-cloud-row { display: flex; align-items: center; gap: 8px; }
+.video-maker-cloud-text { display: grid; flex: 1; min-width: 0; }
+.video-maker-cloud-text strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.video-maker-cloud-row[data-status="failed"] .video-maker-cloud-text span { color: var(--danger, #b42318); }
 .video-maker-result[hidden] { display: none; }
 .video-maker-result video {
   display: block;
