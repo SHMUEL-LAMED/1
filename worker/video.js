@@ -261,6 +261,7 @@ async function downloadVideoJob(request, env, id, url) {
 export const VIDEO_PART_BYTES = 4 * 1024 * 1024;
 export const VIDEO_FALLBACK_PART_BYTES = 512 * 1024;
 const MAX_TEXT_PARTS = 2000;
+const MAX_TEXT_ATTEMPTS = 3;
 const textPartsOf = job => (Number.isInteger(job?.textParts) && job.textParts > 0 && job.textParts <= MAX_TEXT_PARTS ? job.textParts : 0);
 
 function bytesToBase64(bytes) {
@@ -318,8 +319,8 @@ async function removeVideoJob(request, env, id) {
 // ציבורי ובלי פרטים: רק כמה בקשות ממתינות, כדי שה-workflow המתוזמן יסתיים מהר כשאין עבודה.
 async function videoQueueSize(request, env) {
   const row = await env.GALLERY_DB.prepare(
-    "SELECT COUNT(*) AS total FROM gallery_documents WHERE collection_name = ? AND json_extract(data_json, '$.status') IN ('queued', 'rendering')"
-  ).bind(VIDEO_JOBS_COLLECTION).first();
+    "SELECT COUNT(*) AS total FROM gallery_documents WHERE collection_name = ? AND (json_extract(data_json, '$.status') IN ('queued', 'rendering') OR (json_extract(data_json, '$.status') = 'done' AND COALESCE(json_extract(data_json, '$.textParts'), 0) = 0 AND COALESCE(json_extract(data_json, '$.textAttempts'), 0) < ?))"
+  ).bind(VIDEO_JOBS_COLLECTION, MAX_TEXT_ATTEMPTS).first();
   const response = json(request, { success: true, waiting: Number(row?.total) || 0 });
   response.headers.set("Cache-Control", "no-store");
   return response;
@@ -346,8 +347,17 @@ async function claimNextVideoJob(request, env) {
       await saveJob(env, row.id, job, row.ownerUid);
     }
   }
-  const next = (await listJobRows(env, null, 200)).find(row => row.job.status === "queued");
-  if (!next) return json(request, { success: true, job: null });
+  const rowsNow = await listJobRows(env, null, 200);
+  const next = rowsNow.find(row => row.job.status === "queued");
+  if (!next) {
+    // אין סרטון חדש לעבד: סרטון מוכן שאין לו עדיין חלקי טקסט (נוצר לפני שהם הוכנו בענן) —
+    // הענן יכין אותם עכשיו, כדי שה-Worker לא יצטרך להמיר בזמן ההורדה.
+    const textRow = rowsNow.find(row => row.job.status === "done" && !textPartsOf(row.job) && (Number(row.job.textAttempts) || 0) < MAX_TEXT_ATTEMPTS);
+    if (!textRow) return json(request, { success: true, job: null });
+    textRow.job.textAttempts = (Number(textRow.job.textAttempts) || 0) + 1;
+    await saveJob(env, textRow.id, textRow.job, textRow.ownerUid);
+    return json(request, { success: true, job: null, textJob: { id: textRow.id, size: Number(textRow.job.size) || 0 } });
+  }
   // תפיסה אטומית: רק ריצה אחת תצליח לעבור מ-queued ל-rendering.
   const claimed = { ...next.job, status: "rendering", claimedAt: now, progress: 0, updatedAt: now };
   const result = await env.GALLERY_DB.prepare(
@@ -355,6 +365,36 @@ async function claimNextVideoJob(request, env) {
   ).bind(JSON.stringify(claimed), now, VIDEO_JOBS_COLLECTION, next.id).run();
   if (!result?.meta?.changes) return json(request, { success: true, job: null, retry: true });
   return json(request, { success: true, job: { id: next.id, title: claimed.title, subtitle: claimed.subtitle, options: claimed.options, brand: claimed.brand || {}, imageIds: claimed.imageIds, hasMusic: Boolean(claimed.hasMusic) } });
+}
+
+// סרטון מוכן שחסרים לו חלקי טקסט: הענן קורא את ה-MP4 ומעלה את החלקים.
+async function textBackfillJob(request, env, id) {
+  requireRenderer(request);
+  const found = await readJob(env, id);
+  if (!found || found.job.status !== "done" || textPartsOf(found.job)) throw apiError("הסרטון אינו ממתין להכנת חלקים.", 409, "video_text_not_needed");
+  return found;
+}
+
+async function videoJobSource(request, env, id) {
+  await textBackfillJob(request, env, id);
+  const object = await env.GALLERY_BUCKET.get(`${VIDEO_PREFIX}${id}/video.mp4`);
+  if (!object) throw apiError("קובץ הסרטון לא נמצא.", 404, "video_file_missing");
+  return new Response(object.body, { headers: { "Content-Type": "video/mp4", "Content-Length": String(object.size) } });
+}
+
+async function videoJobTextDone(request, env, id) {
+  const { job, ownerUid } = await textBackfillJob(request, env, id);
+  const payload = await request.json().catch(() => ({}));
+  const head = await env.GALLERY_BUCKET.head(`${VIDEO_PREFIX}${id}/video.mp4`);
+  const expected = head ? Math.ceil(head.size / VIDEO_PART_BYTES) : 0;
+  const textParts = Number(payload.textParts);
+  if (!expected || textParts !== expected || expected > MAX_TEXT_PARTS) throw apiError("מספר החלקים אינו תואם.", 400, "video_text_mismatch");
+  for (const index of [0, expected - 1]) {
+    if (!(await env.GALLERY_BUCKET.head(`${VIDEO_PREFIX}${id}/text/${index}.json`))) throw apiError("חלק חסר.", 409, "video_text_missing");
+  }
+  job.textParts = textParts;
+  await saveJob(env, id, job, ownerUid);
+  return json(request, { success: true });
 }
 
 async function rendererJob(request, env, id) {
@@ -381,9 +421,16 @@ async function videoJobProgress(request, env, id) {
 
 // העלאה בחלקים (R2 multipart), כי סרטון ארוך גדול ממגבלת גוף הבקשה.
 async function videoJobUpload(request, env, id, url) {
-  await rendererJob(request, env, id);
-  const key = `${VIDEO_PREFIX}${id}/video.mp4`;
   const action = url.pathname.split("/").pop();
+  if (action === "text") {
+    requireRenderer(request);
+    const found = await readJob(env, id);
+    const allowed = found && (found.job.status === "rendering" || (found.job.status === "done" && !textPartsOf(found.job)));
+    if (!allowed) throw apiError("הבקשה אינה בעיבוד.", 409, "video_job_not_rendering");
+  } else {
+    await rendererJob(request, env, id);
+  }
+  const key = `${VIDEO_PREFIX}${id}/video.mp4`;
   if (action === "text") {
     const index = Number(url.searchParams.get("part"));
     if (!Number.isInteger(index) || index < 0 || index >= MAX_TEXT_PARTS) throw apiError("חלק לא תקין.", 400, "video_upload_invalid");
@@ -457,5 +504,7 @@ export async function handleVideoRequest(request, env, url, ctx) {
   if (/^\/upload\/(start|complete)$/.test(rest) && method === "POST") return videoJobUpload(request, env, id, url);
   if ((rest === "/upload/part" || rest === "/upload/text") && method === "PUT") return videoJobUpload(request, env, id, url);
   if (rest === "/finish" && method === "POST") return finishVideoJob(request, env, id);
+  if (rest === "/source" && method === "GET") return videoJobSource(request, env, id);
+  if (rest === "/text-done" && method === "POST") return videoJobTextDone(request, env, id);
   return null;
 }

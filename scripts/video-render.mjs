@@ -93,6 +93,23 @@ export async function runVideoRender({ apiOrigin = process.env.GALLERY_API_ORIGI
         for (;;) {
             if (Date.now() - startedAt > budgetMs) { report(JSON.stringify({ stopped: 'budget' })); break; }
             const claim = await post('/video/queue/next');
+            if (!claim.job && claim.textJob) {
+                // סרטון ישן בלי חלקי טקסט: מורידים את ה-MP4, מכינים את החלקים ומעלים — כך הצפייה לא תלויה בהמרה ב-Worker.
+                const { id } = claim.textJob;
+                try {
+                    const source = await api(`/video/jobs/${id}/source`, { raw: true, timeoutMs: 600000 });
+                    const bytes = Buffer.from(await source.arrayBuffer());
+                    const textParts = videoTextParts(bytes);
+                    for (let index = 0; index < textParts.length; index++) {
+                        await api(`/video/jobs/${id}/upload/text?part=${index}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: textParts[index], timeoutMs: 300000 });
+                    }
+                    await post(`/video/jobs/${id}/text-done`, { textParts: textParts.length });
+                    report(JSON.stringify({ textJob: id, bytes: bytes.length, textParts: textParts.length }));
+                } catch (error) {
+                    report(JSON.stringify({ textJob: id, error: String(error?.message || error) }));
+                }
+                continue;
+            }
             if (!claim.job) {
                 if (claim.retry) continue;
                 report(JSON.stringify({ queue: 'empty' }));

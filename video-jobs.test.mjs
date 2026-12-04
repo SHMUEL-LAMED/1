@@ -125,3 +125,59 @@ test('הורדה כטקסט: חלקים מוכנים מהענן עוברים כ�
     const old = await run({ status: 'done', title: 'אירוע' });
     assert.deepEqual([old.manifest.parts, old.manifest.partBytes, old.first], [9, VIDEO_FALLBACK_PART_BYTES, VIDEO_FALLBACK_PART_BYTES]);
 });
+
+test('סרטון ישן בלי חלקי טקסט: התור מחזיר אותו לענן, הענן מוריד את ה-MP4, מעלה חלקים ומסמן — ומשם ההורדה מחלקים מוכנים', async () => {
+    const { handleVideoRequest, VIDEO_PART_BYTES } = await import('./worker/video.js');
+    const { videoTextParts } = await import('./scripts/video-render.mjs');
+    const { backgroundActors } = await import('./worker/background.js');
+    const id = 'vj_' + 'e'.repeat(24);
+    const file = new Uint8Array(VIDEO_PART_BYTES + 77).map((_, index) => index % 253);
+    const now = Date.now();
+    const store = { [id]: { status: 'done', title: 'אירוע', size: file.length, finishedAt: now, createdAt: now } };
+    const objects = new Map([[`private/video-jobs/${id}/video.mp4`, file]]);
+    const env = {
+        SESSION_SIGNING_SECRET: 'test-secret-'.repeat(4),
+        GALLERY_DB: {
+            prepare: sql => ({
+                bind: (...args) => ({
+                    all: async () => ({ results: Object.entries(store).map(([document_id, job]) => ({ document_id, data_json: JSON.stringify(job), owner_uid: 'u1' })) }),
+                    first: async () => (store[args[1]] ? { data_json: JSON.stringify(store[args[1]]), owner_uid: 'u1' } : null),
+                    run: async () => { if (/^INSERT/.test(sql)) store[args[1]] = JSON.parse(args[2]); return { meta: { changes: 1 } }; }
+                })
+            })
+        },
+        GALLERY_BUCKET: {
+            head: async key => (objects.has(key) ? { size: objects.get(key).length, etag: 'e1' } : null),
+            get: async key => (objects.has(key) ? { size: objects.get(key).length, body: new Blob([objects.get(key)]).stream() } : null),
+            put: async (key, value) => { objects.set(key, new Uint8Array(await new Response(value).arrayBuffer())); }
+        }
+    };
+    const call = async (path, init = {}, actor = { uid: 'renderer' }) => {
+        const url = new URL(`https://api.test${path}`);
+        const request = new Request(url, init);
+        backgroundActors.set(request, actor);
+        return handleVideoRequest(request, env, url);
+    };
+    const claim = await (await call('/video/queue/next', { method: 'POST' })).json();
+    assert.deepEqual(claim.textJob, { id, size: file.length });
+    assert.equal(store[id].textAttempts, 1);
+    const source = new Uint8Array(await (await call(`/video/jobs/${id}/source`)).arrayBuffer());
+    assert.deepEqual(source, file);
+    const parts = videoTextParts(source);
+    for (let index = 0; index < parts.length; index++) {
+        const response = await call(`/video/jobs/${id}/upload/text?part=${index}`, { method: 'PUT', headers: { 'Content-Type': 'application/json', 'Content-Length': String(parts[index].length) }, body: parts[index] });
+        assert.equal(response.status, 200);
+    }
+    await assert.rejects(() => call(`/video/jobs/${id}/text-done`, { method: 'POST', body: JSON.stringify({ textParts: 5 }) }), /תואם/);
+    assert.equal((await call(`/video/jobs/${id}/text-done`, { method: 'POST', body: JSON.stringify({ textParts: parts.length }) })).status, 200);
+    assert.equal(store[id].textParts, 2);
+    const manifest = await (await call(`/video/jobs/${id}/manifest`, {}, { uid: 'u1' })).json();
+    assert.deepEqual([manifest.parts, manifest.partBytes], [2, VIDEO_PART_BYTES]);
+    // אחרי שהוכנו — אין עוד עבודה, ואי אפשר להעלות שוב חלקים לסרטון מוכן.
+    assert.equal((await (await call('/video/queue/next', { method: 'POST' })).json()).textJob, undefined);
+    await assert.rejects(() => call(`/video/jobs/${id}/upload/text?part=0`, { method: 'PUT', body: parts[0] }), /בעיבוד/);
+    await assert.rejects(() => call(`/video/jobs/${id}/source`), /ממתין/);
+    assert.ok(videoRendererAllowedPath('GET', `/video/jobs/${id}/source`));
+    assert.ok(videoRendererAllowedPath('POST', `/video/jobs/${id}/text-done`));
+    assert.ok(!backgroundAllowedPath('GET', `/video/jobs/${id}/source`));
+});
