@@ -37,6 +37,29 @@ export const VIDEO_ASPECTS = Object.freeze({
     square: { label: 'ריבוע 1:1', width: 1080, height: 1080 }
 });
 
+// איכות: רגילה (720p) או Full HD (1080p). בריבוע — 1080 בשתיהן.
+export const VIDEO_QUALITIES = Object.freeze({
+    standard: { label: 'רגילה (720p)', scale: 1 },
+    hd: { label: 'Full HD ‏(1080p)', scale: 1.5 }
+});
+
+// סדר התמונות בסרטון.
+export const VIDEO_ORDERS = Object.freeze({
+    chronological: { label: 'לפי זמן הצילום' },
+    reverse: { label: 'מהחדשה לישנה' },
+    shuffle: { label: 'מעורבב' }
+});
+
+// גודל הפריים לפי הפורמט והאיכות; מספרים זוגיים (נדרש ל-H.264).
+export function videoSize(rawOptions) {
+    const options = normalizeVideoOptions(rawOptions);
+    const aspect = VIDEO_ASPECTS[options.aspect];
+    const shortest = Math.min(aspect.width, aspect.height);
+    const scale = Math.min(VIDEO_QUALITIES[options.quality].scale, 1080 / shortest);
+    const even = value => Math.round(value * scale / 2) * 2;
+    return { width: even(aspect.width), height: even(aspect.height) };
+}
+
 export const VIDEO_THEMES = Object.freeze({
     gold: { label: 'זהב לילי', background: '#0B0D1A', accent: '#E2B866', ink: '#FFF4DC', glow: 'rgba(226, 184, 102, 0.35)' },
     royal: { label: 'כחול מלכותי', background: '#081232', accent: '#8FB5FF', ink: '#EEF3FF', glow: 'rgba(110, 150, 255, 0.35)' },
@@ -58,7 +81,9 @@ export const DEFAULT_VIDEO_OPTIONS = Object.freeze({
     kenBurns: true,
     titleCard: true,
     captions: true,
-    logo: true
+    logo: true,
+    quality: 'hd',
+    order: 'chronological'
 });
 
 export function normalizeVideoOptions(raw) {
@@ -68,13 +93,16 @@ export function normalizeVideoOptions(raw) {
     const theme = Object.hasOwn(VIDEO_THEMES, source.theme) ? source.theme : DEFAULT_VIDEO_OPTIONS.theme;
     const seconds = Number(source.slideSeconds);
     const slideSeconds = SLIDE_SECONDS_OPTIONS.includes(seconds) ? seconds : DEFAULT_VIDEO_OPTIONS.slideSeconds;
+    const quality = Object.hasOwn(VIDEO_QUALITIES, source.quality) ? source.quality : DEFAULT_VIDEO_OPTIONS.quality;
+    const order = Object.hasOwn(VIDEO_ORDERS, source.order) ? source.order : DEFAULT_VIDEO_OPTIONS.order;
     const flag = (key) => (typeof source[key] === 'boolean' ? source[key] : DEFAULT_VIDEO_OPTIONS[key]);
     return {
         transition, aspect, theme, slideSeconds,
         kenBurns: flag('kenBurns'),
         titleCard: flag('titleCard'),
         captions: flag('captions'),
-        logo: flag('logo')
+        logo: flag('logo'),
+        quality, order
     };
 }
 
@@ -98,7 +126,9 @@ export function pickVideoSource(record, sanitize = secureUrl, { preferOriginal =
 
 // הפריטים שייכנסו לסרטון: בלי כפילויות, לפי סדר הצילום, רק מי שיש לו תמונה,
 // ועד max. skipped — בלי תמונה; truncated — מה שנחתך בתקרה.
-export function prepareVideoItems(records, { sanitize = secureUrl, max = VIDEO_MAX_ITEMS, preferOriginal = false } = {}) {
+// order: chronological (ברירת מחדל), reverse — מהחדשה, shuffle — מעורבב באופן קבוע
+// (אותן תמונות → אותו סדר, כך שהתצוגה המקדימה והסרטון מהענן זהים).
+export function prepareVideoItems(records, { sanitize = secureUrl, max = VIDEO_MAX_ITEMS, preferOriginal = false, order = 'chronological' } = {}) {
     const seen = new Set();
     const list = [];
     for (const record of Array.isArray(records) ? records : []) {
@@ -116,6 +146,14 @@ export function prepareVideoItems(records, { sanitize = secureUrl, max = VIDEO_M
         const caption = String(record?.caption ?? '').replace(/\s+/g, ' ').trim();
         const title = String(record?.title ?? '').replace(/\s+/g, ' ').trim();
         items.push({ id: safeId(record.id), src, caption: caption || title });
+    }
+    if (order === 'reverse') items.reverse();
+    else if (order === 'shuffle') {
+        const random = seededRandom(hashSeed(items.map(item => item.id).join(',')));
+        for (let index = items.length - 1; index > 0; index -= 1) {
+            const swap = Math.floor(random() * (index + 1));
+            [items[index], items[swap]] = [items[swap], items[index]];
+        }
     }
     const truncated = Math.max(0, items.length - max);
     return { items: items.slice(0, max), skipped, truncated };

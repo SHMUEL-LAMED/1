@@ -31,6 +31,8 @@ test('סרטון מעמוד האירוע: תצוגה מקדימה, ושליחה 
     await dialog.getByLabel('זמן לכל תמונה').selectOption('2');
     await dialog.getByLabel('שקופיות פתיחה וסיום').uncheck();
     await dialog.getByLabel('סגנון המעברים').selectOption('circle');
+    await expect(dialog.getByLabel('איכות')).toHaveValue('hd');
+    await dialog.getByLabel('סדר התמונות').selectOption('reverse');
 
     await dialog.getByRole('button', { name: 'תצוגה מקדימה' }).click();
     await expect(dialog).toHaveAttribute('data-mode', 'preview');
@@ -56,7 +58,7 @@ test('סרטון מעמוד האירוע: תצוגה מקדימה, ושליחה 
     });
     await dialog.getByRole('button', { name: 'צור סרטון בענן' }).click();
     await expect(dialog.locator('#videoMakerCloudList')).toContainText('ממתין בתור');
-    expect(sent).toMatchObject({ title: 'טיולים וסיורים', imageIds: ['img_e2e_1', 'img_e2e_2'], options: { slideSeconds: 2, titleCard: false, transition: 'circle' } });
+    expect(sent).toMatchObject({ title: 'טיולים וסיורים', imageIds: ['img_e2e_2', 'img_e2e_1'], options: { slideSeconds: 2, titleCard: false, transition: 'circle', quality: 'hd', order: 'reverse' } });
     // במכשיר לא נוצרה הקלטה.
     await expect(dialog.locator('#videoMakerResultBox')).toBeHidden();
 });

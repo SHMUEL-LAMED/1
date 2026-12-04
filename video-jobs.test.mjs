@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { sanitizeVideoJobOptions, sanitizeVideoBrand, publicVideoJob, VIDEO_JOB_KEEP_MS } from './worker/video.js';
 import { videoRendererAllowedPath, backgroundAllowedPath } from './worker/background.js';
-import { ffmpegArgs } from './scripts/video-render.mjs';
+import { ffmpegArgs, startEncoder } from './scripts/video-render.mjs';
 
 test('האפשרויות והלוגו מסוננים לערכים פשוטים בלבד', () => {
     assert.deepEqual(sanitizeVideoJobOptions({ transition: 'circle<script>', slideSeconds: 3, logo: false, evil: 'x', aspect: { a: 1 } }),
@@ -34,14 +34,35 @@ test('תהליך הסרטונים מוגבל לתמונות מאושרות ול�
     assert.ok(!backgroundAllowedPath('POST', '/video/queue/next'));
 });
 
-test('ffmpeg: MP4 עם faststart, ומוזיקה בלולאה עם עמעום רק כשנשלחה', () => {
-    const plain = ffmpegArgs({ input: 'in.webm', output: 'out.mp4', duration: 10 });
+test('ffmpeg: פריימים מ-stdin, MP4 עם faststart, ומוזיקה בלולאה עם עמעום רק כשנשלחה', () => {
+    const plain = ffmpegArgs({ output: 'out.mp4', duration: 10 });
     assert.ok(plain.includes('libx264') && plain.includes('+faststart'));
+    assert.match(plain.join(' '), /-f image2pipe -framerate 30 -c:v mjpeg -i pipe:0/);
     assert.ok(!plain.includes('-stream_loop'));
-    const withMusic = ffmpegArgs({ input: 'in.webm', music: 'm', output: 'out.mp4', duration: 10 }).join(' ');
+    const withMusic = ffmpegArgs({ music: 'm', output: 'out.mp4', duration: 10 }).join(' ');
     assert.match(withMusic, /-stream_loop -1 -i m/);
     assert.match(withMusic, /afade=t=out:st=7\.80:d=2\.2/);
-    assert.match(withMusic, /-t 10\.00/);
+    assert.match(withMusic, /-t 10\.000/);
+});
+
+test('ffmpeg: הכתיבה ממתינה כשהצינור מלא, ו-finish מחכה לסיום', async () => {
+    const { EventEmitter } = await import('node:events');
+    const written = [];
+    const stdin = new EventEmitter();
+    let full = true;
+    stdin.write = chunk => { written.push(chunk); const ok = !full; full = false; return ok; };
+    stdin.end = () => setTimeout(() => child.emit('exit', 0), 0);
+    const child = Object.assign(new EventEmitter(), { stdin, exitCode: null, kill() {} });
+    const encoder = startEncoder(['x'], () => child);
+    let drained = false;
+    const first = encoder.write(Buffer.from('a')).then(() => { drained = true; });
+    await new Promise(resolve => setTimeout(resolve, 5));
+    assert.equal(drained, false);
+    stdin.emit('drain');
+    await first;
+    await encoder.write(Buffer.from('b'));
+    await encoder.finish();
+    assert.deepEqual(written.map(String), ['a', 'b']);
 });
 
 test('קישור הורדה חתום: עובד בלי כותרת Authorization, ונדחה כשזויף', async () => {

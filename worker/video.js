@@ -20,7 +20,7 @@ export const VIDEO_JOB_STALE_MS = 45 * 60000;
 export const VIDEO_JOB_MAX_ACTIVE_PER_USER = 2;
 export const VIDEO_JOB_MAX_QUEUE = 30;
 const VIDEO_PREFIX = "private/video-jobs/";
-const OPTION_KEYS = ["transition", "aspect", "theme", "slideSeconds", "kenBurns", "titleCard", "captions", "logo"];
+const OPTION_KEYS = ["transition", "aspect", "theme", "slideSeconds", "kenBurns", "titleCard", "captions", "logo", "quality", "order"];
 
 const cleanText = (value, max) => String(value || "").replace(/[\u0000-\u001f\u007f]/g, " ").trim().slice(0, max);
 

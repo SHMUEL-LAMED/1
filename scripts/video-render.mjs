@@ -3,8 +3,9 @@
 // 1. מתחבר ל-Worker עם אסימון OIDC של ה-workflow (כמו תהליך הרקע).
 // 2. לוקח מהתור את הבקשה הבאה (/video/queue/next) וקורא את רשומות התמונות.
 // 3. פותח דפדפן ללא ממשק ומצייר את הסרטון עם video-maker-ui.js — אותו ציור
-//    בדיוק כמו בדפדפן — ומקליט אותו (WebM).
-// 4. ffmpeg ממיר ל-MP4 (H.264, faststart) ומוסיף את המוזיקה, אם נשלחה, עם עמעום.
+//    בדיוק כמו בדפדפן — פריים אחר פריים (30 לשנייה, בלי פריימים שנופלים).
+// 4. הפריימים (JPEG) זורמים ישר ל-ffmpeg, שמקודד MP4 ‏(H.264, faststart)
+//    ומוסיף את המוזיקה, אם נשלחה, עם עמעום.
 // 5. מעלה את התוצר בחלקים ומסמן את הבקשה כמוכנה; הצופה מוריד אותה מהגלריה.
 import { chromium } from '@playwright/test';
 import { spawn } from 'node:child_process';
@@ -15,28 +16,40 @@ import { pathToFileURL } from 'node:url';
 import { authenticate } from './background-jobs.mjs';
 
 const UPLOAD_PART_BYTES = 48 * 1024 * 1024;
-const PAGE_CHUNK_BYTES = 8 * 1024 * 1024;
 const STATIC_PORT = 8082;
 
-export function ffmpegArgs({ input, music, output, duration }) {
-    const args = ['-y', '-hide_banner', '-loglevel', 'error', '-i', input];
+// הקלט: זרם JPEG רציף ב-stdin ‏(image2pipe), fps פריימים לשנייה.
+export function ffmpegArgs({ music, output, duration, fps = 30 }) {
+    const args = ['-y', '-hide_banner', '-loglevel', 'error',
+        '-f', 'image2pipe', '-framerate', String(fps), '-c:v', 'mjpeg', '-i', 'pipe:0'];
     if (music) args.push('-stream_loop', '-1', '-i', music);
     args.push('-map', '0:v:0');
     if (music) {
         const fadeOut = Math.max(0, duration - 2.2).toFixed(2);
-        args.push('-map', '1:a:0', '-af', `afade=t=in:d=1.2,afade=t=out:st=${fadeOut}:d=2.2`, '-c:a', 'aac', '-b:a', '160k');
+        args.push('-map', '1:a:0', '-af', `afade=t=in:d=1.2,afade=t=out:st=${fadeOut}:d=2.2`, '-c:a', 'aac', '-b:a', '192k');
     }
-    args.push('-t', duration.toFixed(2), '-r', '30', '-c:v', 'libx264', '-preset', 'medium', '-crf', '20',
-        '-pix_fmt', 'yuv420p', '-movflags', '+faststart', output);
+    args.push('-t', duration.toFixed(3), '-r', String(fps), '-c:v', 'libx264', '-preset', 'medium', '-crf', '19',
+        '-profile:v', 'high', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', output);
     return args;
 }
 
-function run(command, args) {
-    return new Promise((resolve, reject) => {
-        const child = spawn(command, args, { stdio: ['ignore', 'inherit', 'inherit'] });
+// ffmpeg שמקבל פריימים ב-stdin; write ממתין כשהצינור מלא (כדי לא לצבור זיכרון).
+export function startEncoder(args, spawnImpl = spawn) {
+    const child = spawnImpl('ffmpeg', args, { stdio: ['pipe', 'inherit', 'inherit'] });
+    const exited = new Promise((resolve, reject) => {
         child.on('error', reject);
-        child.on('exit', code => (code === 0 ? resolve() : reject(new Error(`${command} exited with ${code}`))));
+        child.on('exit', code => (code === 0 ? resolve() : reject(new Error(`ffmpeg exited with ${code}`))));
     });
+    exited.catch(() => {});
+    child.stdin.on('error', () => {});
+    return {
+        write: chunk => new Promise((resolve, reject) => {
+            if (child.exitCode !== null) { reject(new Error('ffmpeg_stopped')); return; }
+            if (child.stdin.write(chunk)) resolve(); else child.stdin.once('drain', resolve);
+        }),
+        finish: () => { child.stdin.end(); return exited; },
+        kill: () => { try { child.kill('SIGKILL'); } catch {} }
+    };
 }
 
 export async function runVideoRender({ apiOrigin = process.env.GALLERY_API_ORIGIN, budgetMs = 50 * 60 * 1000, report = console.log } = {}) {
@@ -101,8 +114,14 @@ export async function runVideoRender({ apiOrigin = process.env.GALLERY_API_ORIGI
                 }
                 browser ||= await chromium.launch({ headless: true });
                 const page = await browser.newPage();
-                const webmPath = path.join(workDir, `${job.id}.webm`);
-                await fs.writeFile(webmPath, Buffer.alloc(0));
+                let musicPath = '';
+                if (job.hasMusic) {
+                    const response = await api(`/video/jobs/${job.id}/music`, { raw: true });
+                    musicPath = path.join(workDir, `${job.id}.music`);
+                    await fs.writeFile(musicPath, Buffer.from(await response.arrayBuffer()));
+                }
+                const mp4Path = path.join(workDir, `${job.id}.mp4`);
+                let encoder = null;
                 // הדף מבקש תמונות מה-Worker (גם בכתובת הציבורית שלו); הבקשות עוברות דרך Node עם האסימון.
                 await page.route(/^https:\/\//, async route => {
                     const target = new URL(route.request().url());
@@ -112,41 +131,48 @@ export async function runVideoRender({ apiOrigin = process.env.GALLERY_API_ORIGI
                         await route.fulfill({ status: 200, headers: { 'content-type': response.headers.get('content-type') || 'application/octet-stream', 'access-control-allow-origin': '*' }, body: Buffer.from(await response.arrayBuffer()) });
                     } catch { await route.abort(); }
                 });
-                // ההקלטה יוצאת מהדף בחלקים אל קובץ מקומי.
-                await page.route('**/__video-chunk', async route => {
-                    await fs.appendFile(webmPath, route.request().postDataBuffer() || Buffer.alloc(0));
-                    await route.fulfill({ status: 204, headers: { 'access-control-allow-origin': '*' } });
+                // הפריימים יוצאים מהדף במנות ישר אל ffmpeg.
+                await page.route('**/__video-start', async route => {
+                    const info = JSON.parse(route.request().postData() || '{}');
+                    encoder = startEncoder(ffmpegArgs({ music: musicPath, output: mp4Path, duration: Number(info.duration) || 1, fps: Number(info.fps) || 30 }));
+                    await route.fulfill({ status: 204 });
                 });
-                await page.exposeFunction('reportVideoProgress', (phase, value) => progress(phase === 'loading' ? value * 0.1 : 0.1 + value * 0.8));
+                await page.route('**/__video-frames', async route => {
+                    try {
+                        await encoder.write(route.request().postDataBuffer() || Buffer.alloc(0));
+                        await route.fulfill({ status: 204 });
+                    } catch { await route.fulfill({ status: 500 }); }
+                });
+                await page.exposeFunction('reportVideoProgress', (phase, value) => progress(phase === 'loading' ? value * 0.1 : 0.1 + value * 0.85));
                 await page.route('**/video-runner.html', route => route.fulfill({ contentType: 'text/html', body:
                     '<!doctype html><html lang="he" dir="rtl"><head><meta charset="UTF-8"></head><body><canvas id="videoMakerCanvas"></canvas></body></html>' }));
                 await page.goto(`http://127.0.0.1:${STATIC_PORT}/video-runner.html`);
-                const rendered = await page.evaluate(async ({ job, records, chunkBytes }) => {
-                    window.showNotification = () => {};
-                    await import('/video-maker-ui.js');
-                    const result = await window.renderVideoHeadless({
-                        title: job.title, subtitle: job.subtitle, records, options: job.options,
-                        brand: job.brand || {}, brandText: job.brand?.text || '',
-                        onProgress: (phase, value) => window.reportVideoProgress(phase, value)
-                    });
-                    for (let offset = 0; offset < result.blob.size; offset += chunkBytes) {
-                        const response = await fetch('/__video-chunk', { method: 'POST', body: result.blob.slice(offset, offset + chunkBytes) });
-                        if (!response.ok) throw new Error('chunk_failed');
-                    }
-                    return { duration: result.duration, type: result.type, size: result.blob.size, items: result.items };
-                }, { job, records, chunkBytes: PAGE_CHUNK_BYTES });
-                await page.close();
-                report(JSON.stringify({ job: job.id, recorded: rendered }));
-
-                let musicPath = '';
-                if (job.hasMusic) {
-                    const response = await api(`/video/jobs/${job.id}/music`, { raw: true });
-                    musicPath = path.join(workDir, `${job.id}.music`);
-                    await fs.writeFile(musicPath, Buffer.from(await response.arrayBuffer()));
+                let rendered;
+                try {
+                    rendered = await page.evaluate(async ({ job, records }) => {
+                        window.showNotification = () => {};
+                        await import('/video-maker-ui.js');
+                        const send = async (url, body) => {
+                            const response = await fetch(url, { method: 'POST', body });
+                            if (!response.ok) throw new Error('encoder_failed');
+                        };
+                        return window.renderVideoHeadless({
+                            title: job.title, subtitle: job.subtitle, records, options: job.options,
+                            brand: job.brand || {}, brandText: job.brand?.text || '',
+                            onProgress: (phase, value) => window.reportVideoProgress(phase, value),
+                            onStart: info => send('/__video-start', JSON.stringify(info)),
+                            onFrames: blob => send('/__video-frames', blob)
+                        });
+                    }, { job, records });
+                    await encoder.finish();
+                } catch (error) {
+                    encoder?.kill();
+                    throw error;
+                } finally {
+                    await page.close();
                 }
-                const mp4Path = path.join(workDir, `${job.id}.mp4`);
-                await run('ffmpeg', ffmpegArgs({ input: webmPath, music: musicPath, output: mp4Path, duration: rendered.duration }));
-                await progress(0.95);
+                report(JSON.stringify({ job: job.id, rendered }));
+                await progress(0.96);
 
                 const bytes = await fs.readFile(mp4Path);
                 const { uploadId } = await post(`/video/jobs/${job.id}/upload/start`);
@@ -159,7 +185,7 @@ export async function runVideoRender({ apiOrigin = process.env.GALLERY_API_ORIGI
                 await post(`/video/jobs/${job.id}/upload/complete?uploadId=${encodeURIComponent(uploadId)}`, { parts });
                 await post(`/video/jobs/${job.id}/finish`, { ok: true, durationSeconds: rendered.duration });
                 report(JSON.stringify({ job: job.id, done: true, bytes: bytes.length }));
-                await Promise.all([webmPath, mp4Path, musicPath].filter(Boolean).map(file => fs.rm(file, { force: true })));
+                await Promise.all([mp4Path, musicPath].filter(Boolean).map(file => fs.rm(file, { force: true })));
             } catch (error) {
                 report(JSON.stringify({ job: job.id, failed: String(error.message || error).slice(0, 200) }));
                 await post(`/video/jobs/${job.id}/finish`, { ok: false, error: 'יצירת הסרטון נכשלה. נסה שוב.' }).catch(() => {});

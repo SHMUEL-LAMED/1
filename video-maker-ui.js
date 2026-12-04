@@ -1,19 +1,19 @@
 // video-maker-ui.js — יוצר הסרטונים: החלון, טעינת התמונות, הציור וההקלטה.
 //
 // נטען עצלה (app.js) מ"צור סרטון" בעמוד האירוע ומ"סרטון" בסרגל הבחירה
-// המרובה. הסרטון נוצר כולו בדפדפן, בלי שרת:
-//   1. התמונות (התצוגה הבינונית, 1280px) נטענות ומפוענחות, עם התקדמות וביטול.
+// המרובה. בדפדפן — תצוגה מקדימה בלבד; הסרטון עצמו נוצר בענן
+// (scripts/video-render.mjs קורא ל-renderVideoHeadless):
+//   1. התמונות נטענות ומפוענחות, עם התקדמות וביטול.
 //   2. כל פריים מצויר ב-Canvas: כל שקופית מצוירת לשכבה משלה, והמעבר מרכיב
-//      את שתי השכבות על הבמה (12 סוגי מעברים, תנועת מצלמה ושקופיות פתיחה וסיום).
-//   3. MediaRecorder מקליט את ה-Canvas (ואת המוזיקה, אם נבחרה) בזמן אמת,
-//      ל-MP4 כשהדפדפן יודע, אחרת ל-WebM.
+//      את שתי השכבות על הבמה (11 סוגי מעברים, תנועת מצלמה ושקופיות פתיחה וסיום).
+//   3. בענן הפריימים נשלחים אחד אחד (JPEG) ל-ffmpeg, שמקודד MP4.
 // ההחלטות (ציר הזמן, המעברים, עקומות ההאצה ותנועת המצלמה) — ב-video-maker.js.
 //
 // פרטיות: כמו האלבום להדפסה, הסרטון שייך למי שפתח את החלון. התנתקות או
 // החלפת חשבון (resetVideoMaker מ-session-auth.js) עוצרות הכול ומוחקות את
 // הסרטון מהדף.
 import {
-    VIDEO_PREFS_KEY, VIDEO_TRANSITIONS, VIDEO_ASPECTS, VIDEO_THEMES, VIDEO_FPS, VIDEO_MAX_ITEMS,
+    VIDEO_PREFS_KEY, VIDEO_TRANSITIONS, VIDEO_ASPECTS, VIDEO_THEMES, VIDEO_QUALITIES, VIDEO_ORDERS, videoSize, VIDEO_FPS, VIDEO_MAX_ITEMS,
     normalizeVideoOptions, prepareVideoItems, buildTimeline, frameAt, kenBurnsPlan, kenBurnsAt,
     coverRect, easeInOutCubic, easeOutExpo, clamp01, hashSeed, pickRecorderType, videoFileName,
     formatDuration
@@ -66,7 +66,9 @@ function readForm() {
         kenBurns: data.has('kenBurns'),
         titleCard: data.has('titleCard'),
         captions: data.has('captions'),
-        logo: data.has('logo')
+        logo: data.has('logo'),
+        quality: data.get('quality'),
+        order: data.get('order')
     });
 }
 
@@ -84,6 +86,13 @@ function fillForm(options) {
     const theme = form.elements.theme;
     if (theme && !theme.options.length) {
         for (const [id, item] of Object.entries(VIDEO_THEMES)) theme.add(new Option(item.label, id));
+    }
+    for (const [name, list] of [['quality', VIDEO_QUALITIES], ['order', VIDEO_ORDERS]]) {
+        const select = form.elements[name];
+        if (select && !select.options.length) {
+            for (const [id, item] of Object.entries(list)) select.add(new Option(item.label, id));
+        }
+        if (select) select.value = options[name];
     }
     if (transition) transition.value = options.transition;
     if (aspect) aspect.value = options.aspect;
@@ -139,6 +148,7 @@ function clearResult() {
 }
 
 function releaseAssets() {
+    backdropCache.clear();
     if (!assets) return;
     for (const bitmap of assets.bitmaps.values()) bitmap?.close?.();
     assets = null;
@@ -235,7 +245,8 @@ async function loadBrandSettings() {
 // טוען (פעם אחת לכל אלבום) את כל התמונות. מחזיר false כשבוטל או כשאין תמונות.
 async function ensureAssets() {
     const album = pendingAlbum;
-    const key = album?.key;
+    const order = readForm().order;
+    const key = `${album?.key}|${order}`;
     if (assets && assets.key === key) return true;
     releaseAssets();
     const job = { cancelled: false, aborts: new Set() };
@@ -244,7 +255,7 @@ async function ensureAssets() {
     try {
         const records = await albumRecords(album, job);
         if (job.cancelled) return false;
-        const prepared = prepareVideoItems(records);
+        const prepared = prepareVideoItems(records, { order });
         if (!prepared.items.length) {
             setProgress('');
             window.showNotification('אין באלבום תמונות שאפשר להכניס לסרטון.', false);
@@ -312,7 +323,27 @@ function supportsFilter(context) {
 }
 
 // רקע מטושטש מהתמונה עצמה — לתמונה שהכיוון שלה שונה מהסרטון.
+// הרקע המטושטש קבוע לכל תמונה, אבל הטשטוש יקר: מציירים אותו פעם אחת לשכבה
+// ושומרים את האחרונים (בכל רגע מוצגות לכל היותר שתי שקופיות).
+const BACKDROP_CACHE_SIZE = 4;
+const backdropCache = new Map();
+
 function drawBackdrop(context, bitmap, width, height, theme) {
+    if (!bitmap) { paintBackdrop(context, null, width, height, theme); return; }
+    const key = `${width}x${height}|${theme.background}`;
+    let entry = backdropCache.get(bitmap);
+    if (!entry || entry.key !== key) {
+        const layer = makeLayer(width, height);
+        paintBackdrop(layer.context, bitmap, width, height, theme);
+        entry = { key, canvas: layer.canvas };
+    }
+    backdropCache.delete(bitmap);
+    backdropCache.set(bitmap, entry);
+    while (backdropCache.size > BACKDROP_CACHE_SIZE) backdropCache.delete(backdropCache.keys().next().value);
+    context.drawImage(entry.canvas, 0, 0);
+}
+
+function paintBackdrop(context, bitmap, width, height, theme) {
     context.fillStyle = theme.background;
     context.fillRect(0, 0, width, height);
     if (!bitmap) return;
@@ -712,7 +743,8 @@ function renderFrame(stage, ctx, time) {
 }
 
 function buildRenderContext(options, preview) {
-    const aspect = VIDEO_ASPECTS[options.aspect];
+    // התצוגה המקדימה תמיד באיכות רגילה (קלה למכשיר); בענן — לפי האיכות שנבחרה.
+    const aspect = videoSize(preview ? { ...options, quality: 'standard' } : options);
     const stageCanvas = $('videoMakerCanvas');
     stageCanvas.width = aspect.width;
     stageCanvas.height = aspect.height;
@@ -1156,7 +1188,7 @@ async function sendCloudVideo() {
         const records = await albumRecords(pendingAlbum, job);
         activeJob = null;
         if (job.cancelled) return;
-        const prepared = prepareVideoItems(records);
+        const prepared = prepareVideoItems(records, { order: options.order });
         if (!prepared.items.length) {
             window.showNotification('אין באלבום תמונות שאפשר להכניס לסרטון.', false);
             return;
@@ -1198,11 +1230,22 @@ window.sendCloudVideoMaker = sendCloudVideo;
 // --- ציור בענן ---
 // video-render.yml פותח דף ריק עם Canvas בשם videoMakerCanvas וקורא לפונקציה
 // הזו: אותו ציור בדיוק, אבל בלי חלון, בלי בדיקת צופה ובלי מוזיקה (המוזיקה
-// מתווספת ב-ffmpeg). מחזיר את ההקלטה כ-Blob.
-window.renderVideoHeadless = async function({ title, subtitle = '', records, options, brandText = '', brand = {}, onProgress } = {}) {
+// מתווספת ב-ffmpeg). הציור הוא פריים אחר פריים (לא הקלטה בזמן אמת): כל פריים
+// מצויר ברגע המדויק שלו (i / 30) ונשלח כ-JPEG ל-onFrames — כך אין פריימים
+// שנופלים והתנועה חלקה לגמרי, גם כשהמחשב בענן איטי.
+const HEADLESS_JPEG_QUALITY = 0.93;
+const HEADLESS_BATCH_FRAMES = 15;
+
+function canvasJpeg(canvas) {
+    return new Promise((resolve, reject) => {
+        canvas.toBlob(blob => (blob ? resolve(blob) : reject(new Error('frame_encode_failed'))), 'image/jpeg', HEADLESS_JPEG_QUALITY);
+    });
+}
+
+window.renderVideoHeadless = async function({ title, subtitle = '', records, options, brandText = '', brand = {}, onProgress, onStart, onFrames } = {}) {
     const normalized = normalizeVideoOptions(options);
     const job = { cancelled: false, aborts: new Set() };
-    const prepared = prepareVideoItems(records, { preferOriginal: true });
+    const prepared = prepareVideoItems(records, { preferOriginal: true, order: normalized.order });
     const bitmaps = new Map();
     let next = 0;
     let done = 0;
@@ -1223,30 +1266,19 @@ window.renderVideoHeadless = async function({ title, subtitle = '', records, opt
     try {
         const { stage, ctx } = buildRenderContext(normalized, false);
         const duration = ctx.timeline.duration;
-        const mimeType = pickRecorderType(type => MediaRecorder.isTypeSupported(type));
-        const stream = stage.canvas.captureStream(VIDEO_FPS);
-        const recorder = new MediaRecorder(stream, { ...(mimeType ? { mimeType } : {}), videoBitsPerSecond: 12_000_000 });
-        const chunks = [];
-        recorder.ondataavailable = event => { if (event.data?.size) chunks.push(event.data); };
-        const stopped = new Promise(resolve => { recorder.onstop = resolve; });
-        renderFrame(stage, ctx, 0);
-        recorder.start(1000);
-        const startedAt = performance.now();
-        await new Promise(resolve => {
-            const tick = () => {
-                const elapsed = (performance.now() - startedAt) / 1000;
-                renderFrame(stage, ctx, Math.min(elapsed, duration));
-                onProgress?.('recording', Math.min(1, elapsed / duration));
-                if (elapsed >= duration) { setTimeout(resolve, 250); return; }
-                requestAnimationFrame(tick);
-            };
-            requestAnimationFrame(tick);
-        });
-        recorder.stop();
-        await stopped;
-        stream.getTracks().forEach(track => track.stop());
-        const type = recorder.mimeType || mimeType || 'video/webm';
-        return { blob: new Blob(chunks, { type }), type, duration, items: items.length, skipped: prepared.items.length - items.length };
+        const frames = Math.max(1, Math.round(duration * VIDEO_FPS));
+        await onStart?.({ duration, frames, fps: VIDEO_FPS, width: stage.canvas.width, height: stage.canvas.height });
+        let batch = [];
+        for (let index = 0; index < frames; index += 1) {
+            renderFrame(stage, ctx, Math.min(index / VIDEO_FPS, duration));
+            batch.push(await canvasJpeg(stage.canvas));
+            if (batch.length >= HEADLESS_BATCH_FRAMES || index === frames - 1) {
+                await onFrames(new Blob(batch, { type: 'image/jpeg' }), batch.length);
+                batch = [];
+                onProgress?.('recording', (index + 1) / frames);
+            }
+        }
+        return { duration, frames, width: stage.canvas.width, height: stage.canvas.height, items: items.length, skipped: prepared.items.length - items.length };
     } finally {
         releaseAssets();
         pendingAlbum = null;

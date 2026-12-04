@@ -4,7 +4,7 @@ import {
     normalizeVideoOptions, DEFAULT_VIDEO_OPTIONS, prepareVideoItems, buildTimeline, frameAt,
     TRANSITION_SECONDS, TITLE_SECONDS, OUTRO_SECONDS, transitionFor, TRANSITION_IDS,
     kenBurnsPlan, kenBurnsAt, coverRect, easeInOutCubic, seededRandom, hashSeed,
-    pickRecorderType, videoFileName, formatDuration, VIDEO_MAX_ITEMS
+    pickRecorderType, videoFileName, formatDuration, VIDEO_MAX_ITEMS, videoSize
 } from "./video-maker.js";
 
 const photo = (id, extra = {}) => ({ id, url: `https://cdn.example/${id}.jpg`, mimeType: "image/jpeg", ...extra });
@@ -116,4 +116,27 @@ test('יצירה בענן: קובץ המקור באיכות מלאה, והתצו
     const record = { id: 'a', url: 'https://api.test/media/approved/a.jpg', variants: { medium: { url: 'https://api.test/media/variants/a-m.webp' } } };
     assert.equal(prepareVideoItems([record], { preferOriginal: true }).items[0].src, 'https://api.test/media/approved/a.jpg');
     assert.equal(prepareVideoItems([{ ...record, url: '' }], { preferOriginal: true }).items[0].src, 'https://api.test/media/variants/a-m.webp');
+});
+
+test("איכות: Full HD מגדיל ל-1080p, רגילה נשארת 720p, ריבוע תמיד 1080", () => {
+    assert.equal(normalizeVideoOptions({}).quality, "hd");
+    assert.equal(normalizeVideoOptions({ quality: "8k" }).quality, "hd");
+    assert.deepEqual(videoSize({ aspect: "landscape", quality: "hd" }), { width: 1920, height: 1080 });
+    assert.deepEqual(videoSize({ aspect: "portrait", quality: "hd" }), { width: 1080, height: 1920 });
+    assert.deepEqual(videoSize({ aspect: "landscape", quality: "standard" }), { width: 1280, height: 720 });
+    assert.deepEqual(videoSize({ aspect: "square", quality: "hd" }), { width: 1080, height: 1080 });
+    assert.deepEqual(videoSize({ aspect: "square", quality: "standard" }), { width: 1080, height: 1080 });
+});
+
+test("סדר התמונות: לפי זמן, מהחדשה, ומעורבב — קבוע לאותן תמונות", () => {
+    const records = ["a", "b", "c", "d", "e", "f"].map((id, index) => photo(id, { capturedAt: `2026-10-0${index + 1}T10:00:00Z` }));
+    const ids = order => prepareVideoItems(records, { order }).items.map(item => item.id).join("");
+    assert.equal(normalizeVideoOptions({ order: "zzz" }).order, "chronological");
+    assert.equal(ids("chronological"), "abcdef");
+    assert.equal(ids("reverse"), "fedcba");
+    const shuffled = ids("shuffle");
+    assert.equal(shuffled, ids("shuffle"));
+    assert.equal([...shuffled].sort().join(""), "abcdef");
+    assert.notEqual(shuffled, "abcdef");
+    assert.equal(prepareVideoItems([...records].reverse(), { order: "shuffle" }).items.map(item => item.id).join(""), shuffled);
 });
