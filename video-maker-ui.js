@@ -985,22 +985,20 @@ function scheduleCloudPolling() {
 async function downloadCloudVideo(job, button) {
     if (button) button.disabled = true;
     try {
-        const token = await window.getFirebaseIdToken();
-        const response = await fetch(`${window.R2_WORKER_BASE_URL}/video/jobs/${encodeURIComponent(job.id)}/file`, { headers: { Authorization: `Bearer ${token}` } });
-        if (!response.ok) throw new Error(`download_${response.status}`);
-        const blob = await response.blob();
-        const url = URL.createObjectURL(blob);
+        // קישור ישיר וחתום: הדפדפן מוריד את הקובץ בעצמו, גם בטלפון ובסרטון גדול.
+        const payload = await window.r2Request(`/video/jobs/${encodeURIComponent(job.id)}/link`, { method: 'POST' });
+        if (!payload?.url) throw new Error('no_link');
         const link = document.createElement('a');
-        link.href = url;
+        link.href = payload.url;
+        link.rel = 'noopener';
         link.download = videoFileName(job.title, 'video/mp4');
         document.body.appendChild(link);
         link.click();
         link.remove();
-        setTimeout(() => URL.revokeObjectURL(url), 60_000);
         window.countUsage?.('downloads');
     } catch (error) {
         console.warn('Cloud video download failed', error);
-        window.showNotification('הורדת הסרטון נכשלה. נסה שוב.', false);
+        window.showNotification(error?.message && error.message !== 'no_link' ? error.message : 'הורדת הסרטון נכשלה. נסה שוב.', false);
     } finally {
         if (button) button.disabled = false;
     }

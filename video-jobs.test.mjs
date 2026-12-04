@@ -43,3 +43,22 @@ test('ffmpeg: MP4 עם faststart, ומוזיקה בלולאה עם עמעום ר
     assert.match(withMusic, /afade=t=out:st=7\.80:d=2\.2/);
     assert.match(withMusic, /-t 10\.00/);
 });
+
+test('קישור הורדה חתום: עובד בלי כותרת Authorization, ונדחה כשזויף', async () => {
+    const { handleVideoRequest } = await import('./worker/video.js');
+    const id = 'vj_' + 'c'.repeat(24);
+    const row = { data_json: JSON.stringify({ status: 'done', title: 'שמחת תורה' }), owner_uid: 'u1' };
+    const env = {
+        SESSION_SIGNING_SECRET: 'test-secret-'.repeat(4),
+        GALLERY_DB: { prepare: () => ({ bind: () => ({ first: async () => row }) }) },
+        GALLERY_BUCKET: { get: async () => ({ size: 3, body: 'abc' }) }
+    };
+    const { signSessionPayload } = await import('./worker/auth.js');
+    const expires = Date.now() + 60000;
+    const good = new URL(`https://api.test/video/jobs/${id}/file?e=${expires}&s=${await signSessionPayload(env, `video-download:${id}:${expires}`)}`);
+    const response = await handleVideoRequest(new Request(good), env, good);
+    assert.equal(response.status, 200);
+    assert.match(response.headers.get('Content-Disposition'), /attachment;.*filename\*=UTF-8''%D7%A9/);
+    const bad = new URL(`https://api.test/video/jobs/${id}/file?e=${expires}&s=forged`);
+    await assert.rejects(() => handleVideoRequest(new Request(bad), env, bad), /פג/);
+});
