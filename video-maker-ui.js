@@ -1018,7 +1018,7 @@ function scheduleCloudPolling() {
 // כי סינון כמו נטפרי חוסם או מעכב קבצי וידאו שמגיעים מהרשת. אחרי ההרכבה הסרטון
 // מתנגן בחלון ונשמר מהזיכרון. אם ההורדה בחלקים נכשלת — קישור ישיר כגיבוי.
 const PART_CONCURRENCY = 4;
-const PART_ATTEMPTS = 3;
+const PART_ATTEMPTS = 4;
 
 function base64ToBytes(text) {
     if (typeof Uint8Array.fromBase64 === 'function') return Uint8Array.fromBase64(text);
@@ -1062,40 +1062,24 @@ async function fetchCloudVideoBlob(job, onProgress) {
     return blob;
 }
 
-async function downloadViaSignedLink(job) {
-    const payload = await window.r2Request(`/video/jobs/${encodeURIComponent(job.id)}/link`, { method: 'POST' });
-    if (!payload?.url) throw new Error('no_link');
-    const link = document.createElement('a');
-    link.href = payload.url;
-    link.rel = 'noopener';
-    link.download = videoFileName(job.title, 'video/mp4');
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
-}
 
+// הסרטון נטען כטקסט בחלקים ומוצג בנגן שבתוך החלון — בלי לעבור לכתובת אחרת
+// ובלי הורדה אוטומטית. "הורדת הסרטון" שומרת אותו מהזיכרון.
 async function downloadCloudVideo(job, button) {
     if (button?.disabled) return;
     const label = button?.textContent || '';
     if (button) { button.disabled = true; button.textContent = 'טוען…'; }
     try {
-        let blob;
-        try {
-            blob = await fetchCloudVideoBlob(job, fraction => {
-                if (button) button.textContent = `טוען… ${Math.round(fraction * 100)}%`;
-            });
-        } catch (error) {
-            console.warn('Cloud video: text download failed, trying direct link', error);
-            await downloadViaSignedLink(job);
-            window.countUsage?.('downloads');
-            return;
-        }
-        // נגן בחלון, עם כפתורי ההורדה והשיתוף, ושמירה מיידית מהזיכרון.
+        const blob = await fetchCloudVideoBlob(job, fraction => {
+            if (button) button.textContent = `טוען… ${Math.round(fraction * 100)}%`;
+        });
         showResult(blob, 'video/mp4', job.title);
-        $('videoMakerDownloadBtn')?.click();
+        const box = $('videoMakerResultBox');
+        box?.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
+        $('videoMakerResult')?.play?.()?.catch?.(() => {});
     } catch (error) {
-        console.warn('Cloud video download failed', error);
-        window.showNotification(error?.message && !/^[a-z_]+$/.test(error.message) ? error.message : 'הורדת הסרטון נכשלה. נסה שוב.', false);
+        console.warn('Cloud video load failed', error);
+        window.showNotification(error?.message && !/^[a-z_]+$/.test(error.message) ? error.message : 'טעינת הסרטון נכשלה. בדוק את החיבור ולחץ שוב על "הצג".', false);
     } finally {
         if (button) { button.disabled = false; button.textContent = label; }
     }
@@ -1137,7 +1121,7 @@ function renderCloudJobs() {
             const download = document.createElement('button');
             download.type = 'button';
             download.className = 'btn btn-primary';
-            download.textContent = 'הורדה';
+            download.textContent = 'הצג';
             download.onclick = () => downloadCloudVideo(job, download);
             row.append(download);
         }

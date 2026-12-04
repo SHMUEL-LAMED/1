@@ -84,7 +84,7 @@ test('סרטון מהבחירה המרובה נפתח עם הנבחרים בלב
     await expect(page.locator('#videoMakerModal')).toHaveAttribute('data-mode', 'idle');
 });
 
-test('סרטון מהענן יורד כטקסט (JSON בחלקים) ונבנה מחדש בדפדפן, בלי בקשה לקובץ וידאו', async ({ page, worker }) => {
+test('סרטון מהענן נטען כטקסט (JSON בחלקים) לנגן שבחלון, בלי כתובת אחרת ובלי בקשה לקובץ וידאו', async ({ page, worker }) => {
     worker.seedFolders(EVENT_FOLDERS).seedImages([imageRecord(1, { folderId: '2' })]);
     await seedSession(page, { worker });
     const id = 'vj_' + 'e'.repeat(24);
@@ -102,8 +102,18 @@ test('סרטון מהענן יורד כטקסט (JSON בחלקים) ונבנה �
     await expect(page.locator('#photosGrid .gallery-card')).toHaveCount(1);
     await page.evaluate(() => { window.state.selectedMediaIds = new Set(['img_e2e_1']); window.openSelectionVideoMaker(); });
     const dialog = page.getByRole('dialog', { name: 'יצירת סרטון מהאלבום' });
+    const startUrl = page.url();
+    let downloaded = false;
+    page.on('download', () => { downloaded = true; });
+    // "הצג": הסרטון נטען לנגן שבחלון — בלי מעבר לכתובת אחרת ובלי הורדה אוטומטית.
+    await dialog.locator('#videoMakerCloudList').getByRole('button', { name: 'הצג' }).click();
+    await expect(dialog.locator('#videoMakerResultBox')).toBeVisible();
+    await expect(dialog.locator('#videoMakerResult')).toHaveAttribute('src', /^blob:/);
+    expect(page.url()).toBe(startUrl);
+    expect(page.context().pages()).toHaveLength(1);
+    expect(downloaded).toBe(false);
     const downloadPromise = page.waitForEvent('download');
-    await dialog.locator('#videoMakerCloudList').getByRole('button', { name: 'הורדה' }).click();
+    await dialog.getByRole('button', { name: 'הורדת הסרטון' }).click();
     const download = await downloadPromise;
     expect(download.suggestedFilename()).toBe('שמחת תורה.mp4');
     const saved = readFileSync(await download.path());
