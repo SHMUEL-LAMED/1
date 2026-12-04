@@ -30,6 +30,7 @@ test('תהליך הסרטונים מוגבל לתמונות מאושרות ול�
     assert.ok(!videoRendererAllowedPath('GET', '/data/userProfiles/u1'));
     assert.ok(!videoRendererAllowedPath('POST', '/maintenance/backup'));
     assert.ok(!videoRendererAllowedPath('GET', `/video/jobs/${id}/file`));
+    assert.ok(videoRendererAllowedPath('PUT', `/video/jobs/${id}/upload/text`));
     // תהליך הרקע הרגיל אינו נוגע בתור הסרטונים.
     assert.ok(!backgroundAllowedPath('POST', '/video/queue/next'));
 });
@@ -84,30 +85,43 @@ test('קישור הורדה חתום: עובד בלי כותרת Authorization, 
     await assert.rejects(() => handleVideoRequest(new Request(bad), env, bad), /פג/);
 });
 
-test('הורדה כטקסט: מניפסט וחלקי base64 של עד 4MB שמרכיבים בדיוק את הקובץ', async () => {
-    const { handleVideoRequest, VIDEO_PART_BYTES } = await import('./worker/video.js');
+test('הורדה כטקסט: חלקים מוכנים מהענן עוברים כמו שהם, וסרטון ישן מומר ב-1MB — שניהם מרכיבים בדיוק את הקובץ', async () => {
+    const { handleVideoRequest, VIDEO_PART_BYTES, VIDEO_FALLBACK_PART_BYTES } = await import('./worker/video.js');
+    const { videoTextParts } = await import('./scripts/video-render.mjs');
+    const { backgroundActors } = await import('./worker/background.js');
     const id = 'vj_' + 'd'.repeat(24);
     const file = new Uint8Array(VIDEO_PART_BYTES + 1000).map((_, index) => index % 251);
-    const env = {
-        SESSION_SIGNING_SECRET: 'test-secret-'.repeat(4),
-        GALLERY_DB: { prepare: () => ({ bind: () => ({ first: async () => ({ data_json: JSON.stringify({ status: 'done', title: 'אירוע' }), owner_uid: 'u1' }) }) }) },
-        GALLERY_BUCKET: {
-            head: async () => ({ size: file.length, etag: 'abc' }),
-            get: async (_key, { range }) => ({ arrayBuffer: async () => file.slice(range.offset, range.offset + range.length).buffer })
-        }
+    const prepared = videoTextParts(file);
+    assert.equal(prepared.length, 2);
+    const run = async job => {
+        const env = {
+            SESSION_SIGNING_SECRET: 'test-secret-'.repeat(4),
+            GALLERY_DB: { prepare: () => ({ bind: () => ({ first: async () => ({ data_json: JSON.stringify(job), owner_uid: 'u1' }) }) }) },
+            GALLERY_BUCKET: {
+                head: async () => ({ size: file.length, etag: 'abc' }),
+                get: async (key, options) => {
+                    const text = /\/text\/(\d+)\.json$/.exec(key);
+                    if (text) return prepared[Number(text[1])] ? { body: new Blob([prepared[Number(text[1])]]).stream() } : null;
+                    assert.ok(!job.textParts, 'עם חלקים מוכנים לא קוראים את ה-MP4');
+                    const { range } = options;
+                    return { arrayBuffer: async () => file.slice(range.offset, range.offset + range.length).buffer };
+                }
+            }
+        };
+        const call = async path => {
+            const url = new URL(`https://api.test${path}`);
+            const request = new Request(url);
+            backgroundActors.set(request, { uid: 'u1' });
+            return (await handleVideoRequest(request, env, url)).json();
+        };
+        const manifest = await call(`/video/jobs/${id}/manifest`);
+        const chunks = [];
+        for (let index = 0; index < manifest.parts; index++) chunks.push(Buffer.from((await call(`/video/jobs/${id}/part/${index}`)).data, 'base64'));
+        assert.deepEqual(new Uint8Array(Buffer.concat(chunks)), file);
+        return { manifest, first: chunks[0].length };
     };
-    const { backgroundActors } = await import('./worker/background.js');
-    const call = async path => {
-        const url = new URL(`https://api.test${path}`);
-        const request = new Request(url);
-        // משתמש מחובר: requireUser מחזיר את השחקן שנרשם לבקשה.
-        backgroundActors.set(request, { uid: 'u1' });
-        return (await handleVideoRequest(request, env, url)).json();
-    };
-    const manifest = await call(`/video/jobs/${id}/manifest`);
-    assert.deepEqual([manifest.bytes, manifest.parts, manifest.type], [file.length, 2, 'video/mp4']);
-    const chunks = [];
-    for (let index = 0; index < manifest.parts; index++) chunks.push(Buffer.from((await call(`/video/jobs/${id}/part/${index}`)).data, 'base64'));
-    assert.equal(chunks[0].length, VIDEO_PART_BYTES);
-    assert.deepEqual(new Uint8Array(Buffer.concat(chunks)), file);
+    const ready = await run({ status: 'done', title: 'אירוע', textParts: 2 });
+    assert.deepEqual([ready.manifest.bytes, ready.manifest.parts, ready.manifest.partBytes, ready.first], [file.length, 2, VIDEO_PART_BYTES, VIDEO_PART_BYTES]);
+    const old = await run({ status: 'done', title: 'אירוע' });
+    assert.deepEqual([old.manifest.parts, old.manifest.partBytes, old.first], [5, VIDEO_FALLBACK_PART_BYTES, VIDEO_FALLBACK_PART_BYTES]);
 });
