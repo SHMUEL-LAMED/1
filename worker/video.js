@@ -257,15 +257,17 @@ async function downloadVideoJob(request, env, id, url) {
 // חלקי הטקסט (base64 ב-JSON) מוכנים מראש: הענן שיוצר את הסרטון מעלה אותם
 // (text/<n>.json), וה-Worker רק מעביר אותם הלאה — בלי עבודת מעבד, כי המרת 4MB
 // ל-base64 בכל בקשה חורגת ממגבלת זמן המעבד של Worker. סרטון ישן בלי חלקים
-// מוכנים: ממירים בחלקים קטנים (1MB), כדי להישאר בתוך המגבלה.
+// מוכנים: ממירים בחלקים קטנים (512KB), כדי להישאר בתוך המגבלה.
 export const VIDEO_PART_BYTES = 4 * 1024 * 1024;
-export const VIDEO_FALLBACK_PART_BYTES = 1024 * 1024;
+export const VIDEO_FALLBACK_PART_BYTES = 512 * 1024;
 const MAX_TEXT_PARTS = 2000;
 const textPartsOf = job => (Number.isInteger(job?.textParts) && job.textParts > 0 && job.textParts <= MAX_TEXT_PARTS ? job.textParts : 0);
 
 function bytesToBase64(bytes) {
   let binary = "";
-  for (let index = 0; index < bytes.length; index += 0x8000) binary += String.fromCharCode(...bytes.subarray(index, index + 0x8000));
+  if (typeof bytes.toBase64 === "function") return bytes.toBase64();
+  // apply ולא פיזור (...): מהיר בערך פי 5, וזמן המעבד של Worker מוגבל.
+  for (let index = 0; index < bytes.length; index += 0x8000) binary += String.fromCharCode.apply(null, bytes.subarray(index, index + 0x8000));
   return btoa(binary);
 }
 

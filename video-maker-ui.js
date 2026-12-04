@@ -1018,7 +1018,10 @@ function scheduleCloudPolling() {
 // כי סינון כמו נטפרי חוסם או מעכב קבצי וידאו שמגיעים מהרשת. אחרי ההרכבה הסרטון
 // מתנגן בחלון ונשמר מהזיכרון. אם ההורדה בחלקים נכשלת — קישור ישיר כגיבוי.
 const PART_CONCURRENCY = 4;
-const PART_ATTEMPTS = 3;
+const PART_ATTEMPTS = 5;
+// חלקים שכבר ירדו נשמרים (לפי מזהה הסרטון ותג הקובץ), כך שלחיצה נוספת על
+// "הצג" אחרי תקלה ממשיכה מהמקום שבו נעצרה ולא מתחילה מחדש.
+const partCache = new Map();
 
 function base64ToBytes(text) {
     if (typeof Uint8Array.fromBase64 === 'function') return Uint8Array.fromBase64(text);
@@ -1033,9 +1036,18 @@ async function fetchCloudVideoBlob(job, onProgress) {
     const manifest = await window.r2Request(`${base}/manifest`);
     const total = Number(manifest?.parts);
     if (!Number.isInteger(total) || total < 1 || total > 2000) throw new Error('manifest_invalid');
-    const parts = new Array(total);
+    const cacheKey = `${job.id}|${manifest.etag || ''}|${total}|${manifest.bytes}`;
+    let cached = partCache.get(job.id);
+    if (!cached || cached.key !== cacheKey) {
+        cached = { key: cacheKey, parts: new Array(total) };
+        partCache.set(job.id, cached);
+    }
+    const parts = cached.parts;
+    const missing = [];
+    for (let index = 0; index < total; index++) if (!parts[index]) missing.push(index);
     let next = 0;
-    let done = 0;
+    let done = total - missing.length;
+    onProgress?.(done / total);
     const loadPart = async index => {
         for (let attempt = 1; ; attempt++) {
             try {
@@ -1044,58 +1056,43 @@ async function fetchCloudVideoBlob(job, onProgress) {
                 return base64ToBytes(payload.data);
             } catch (error) {
                 if (attempt >= PART_ATTEMPTS) throw error;
-                await new Promise(resolve => setTimeout(resolve, 800 * attempt));
+                await new Promise(resolve => setTimeout(resolve, 1500 * attempt));
             }
         }
     };
     const worker = async () => {
-        while (next < total) {
-            const index = next++;
+        while (next < missing.length) {
+            const index = missing[next++];
             parts[index] = await loadPart(index);
             done += 1;
             onProgress?.(done / total);
         }
     };
-    await Promise.all(Array.from({ length: Math.min(PART_CONCURRENCY, total) }, worker));
+    await Promise.all(Array.from({ length: Math.min(PART_CONCURRENCY, missing.length) }, worker));
     const blob = new Blob(parts, { type: 'video/mp4' });
+    partCache.delete(job.id);
     if (Number(manifest.bytes) && blob.size !== Number(manifest.bytes)) throw new Error('size_mismatch');
     return blob;
 }
 
-async function downloadViaSignedLink(job) {
-    const payload = await window.r2Request(`/video/jobs/${encodeURIComponent(job.id)}/link`, { method: 'POST' });
-    if (!payload?.url) throw new Error('no_link');
-    const link = document.createElement('a');
-    link.href = payload.url;
-    link.rel = 'noopener';
-    link.download = videoFileName(job.title, 'video/mp4');
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
-}
 
+// הסרטון נטען כטקסט בחלקים ומוצג בנגן שבתוך החלון — בלי לעבור לכתובת אחרת
+// ובלי הורדה אוטומטית. "הורדת הסרטון" שומרת אותו מהזיכרון.
 async function downloadCloudVideo(job, button) {
     if (button?.disabled) return;
     const label = button?.textContent || '';
     if (button) { button.disabled = true; button.textContent = 'טוען…'; }
     try {
-        let blob;
-        try {
-            blob = await fetchCloudVideoBlob(job, fraction => {
-                if (button) button.textContent = `טוען… ${Math.round(fraction * 100)}%`;
-            });
-        } catch (error) {
-            console.warn('Cloud video: text download failed, trying direct link', error);
-            await downloadViaSignedLink(job);
-            window.countUsage?.('downloads');
-            return;
-        }
-        // נגן בחלון, עם כפתורי ההורדה והשיתוף, ושמירה מיידית מהזיכרון.
+        const blob = await fetchCloudVideoBlob(job, fraction => {
+            if (button) button.textContent = `טוען… ${Math.round(fraction * 100)}%`;
+        });
         showResult(blob, 'video/mp4', job.title);
-        $('videoMakerDownloadBtn')?.click();
+        const box = $('videoMakerResultBox');
+        box?.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
+        $('videoMakerResult')?.play?.()?.catch?.(() => {});
     } catch (error) {
-        console.warn('Cloud video download failed', error);
-        window.showNotification(error?.message && !/^[a-z_]+$/.test(error.message) ? error.message : 'הורדת הסרטון נכשלה. נסה שוב.', false);
+        console.warn('Cloud video load failed', error);
+        window.showNotification(error?.message && !/^[a-z_]+$/.test(error.message) ? error.message : 'טעינת הסרטון נכשלה. בדוק את החיבור ולחץ שוב על "הצג".', false);
     } finally {
         if (button) { button.disabled = false; button.textContent = label; }
     }
@@ -1137,7 +1134,7 @@ function renderCloudJobs() {
             const download = document.createElement('button');
             download.type = 'button';
             download.className = 'btn btn-primary';
-            download.textContent = 'הורדה';
+            download.textContent = 'הצג';
             download.onclick = () => downloadCloudVideo(job, download);
             row.append(download);
         }
@@ -1305,6 +1302,7 @@ window.stopVideoMaker = function() {
 function resetVideoMaker() {
     window.stopVideoMaker();
     stopCloudPolling();
+    partCache.clear();
     cloudJobs = [];
     renderCloudJobs();
     releaseAssets();
