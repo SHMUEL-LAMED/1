@@ -1,5 +1,6 @@
 // יוצר הסרטונים: מעמוד האירוע ומהבחירה המרובה. התצוגה המקדימה מצוירת
 // בדפדפן; "צור סרטון בענן" שולח בקשה ל-Worker (כאן מדומה) ולא מקליט במכשיר.
+import { readFileSync } from 'node:fs';
 import { test, expect, seedSession, imageRecord, DEFAULT_FOLDERS } from './fixtures.mjs';
 
 const EVENT_FOLDERS = DEFAULT_FOLDERS.map(folder => (folder.id === '2' ? { ...folder, isDefault: false } : folder));
@@ -79,4 +80,32 @@ test('סרטון מהבחירה המרובה נפתח עם הנבחרים בלב
     await dialog.getByRole('button', { name: 'סגירת יוצר הסרטונים' }).click();
     await expect(dialog).toBeHidden();
     await expect(page.locator('#videoMakerModal')).toHaveAttribute('data-mode', 'idle');
+});
+
+test('סרטון מהענן יורד כטקסט (JSON בחלקים) ונבנה מחדש בדפדפן, בלי בקשה לקובץ וידאו', async ({ page, worker }) => {
+    worker.seedFolders(EVENT_FOLDERS).seedImages([imageRecord(1, { folderId: '2' })]);
+    await seedSession(page, { worker });
+    const id = 'vj_' + 'e'.repeat(24);
+    const bytes = Buffer.from(Array.from({ length: 5000 }, (_, index) => index % 256));
+    const parts = [bytes.subarray(0, 3000), bytes.subarray(3000)];
+    const videoRequests = [];
+    page.on('request', request => { if (/\/file|\.mp4/.test(request.url())) videoRequests.push(request.url()); });
+    await page.route('**/video/jobs', route => route.fulfill({ json: { success: true, jobs: [{ id, status: 'done', title: 'שמחת תורה', size: bytes.length, progress: 1 }] } }));
+    await page.route(`**/video/jobs/${id}/manifest`, route => route.fulfill({ json: { success: true, bytes: bytes.length, parts: 2, type: 'video/mp4' } }));
+    await page.route(new RegExp(`/video/jobs/${id}/part/(\\d+)$`), route => {
+        const index = Number(/part\/(\d+)$/.exec(route.request().url())[1]);
+        route.fulfill({ json: { success: true, index, data: parts[index].toString('base64') } });
+    });
+    await page.goto('/');
+    await expect(page.locator('#photosGrid .gallery-card')).toHaveCount(1);
+    await page.evaluate(() => { window.state.selectedMediaIds = new Set(['img_e2e_1']); window.openSelectionVideoMaker(); });
+    const dialog = page.getByRole('dialog', { name: 'יצירת סרטון מהאלבום' });
+    const downloadPromise = page.waitForEvent('download');
+    await dialog.locator('#videoMakerCloudList').getByRole('button', { name: 'הורדה' }).click();
+    const download = await downloadPromise;
+    expect(download.suggestedFilename()).toBe('שמחת תורה.mp4');
+    const saved = readFileSync(await download.path());
+    expect(Buffer.compare(saved, bytes)).toBe(0);
+    await expect(dialog.locator('#videoMakerResultBox')).toBeVisible();
+    expect(videoRequests).toEqual([]);
 });

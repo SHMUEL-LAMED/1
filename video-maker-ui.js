@@ -871,7 +871,7 @@ async function play({ record }) {
     session.raf = requestAnimationFrame(tick);
 }
 
-function showResult(blob, type) {
+function showResult(blob, type, title = pendingAlbum?.title) {
     clearResult();
     resultUrl = URL.createObjectURL(blob);
     const video = $('videoMakerResult');
@@ -885,7 +885,7 @@ function showResult(blob, type) {
         download.onclick = () => {
             const link = document.createElement('a');
             link.href = resultUrl;
-            link.download = videoFileName(pendingAlbum?.title, type);
+            link.download = videoFileName(title, type);
             document.body.appendChild(link);
             link.click();
             link.remove();
@@ -894,10 +894,10 @@ function showResult(blob, type) {
     }
     const share = $('videoMakerShareBtn');
     if (share) {
-        const file = new File([blob], videoFileName(pendingAlbum?.title, type), { type });
+        const file = new File([blob], videoFileName(title, type), { type });
         const canShare = typeof navigator.canShare === 'function' && navigator.canShare({ files: [file] });
         share.hidden = !canShare;
-        share.onclick = canShare ? () => navigator.share({ files: [file], title: pendingAlbum?.title || 'סרטון' }).catch(() => {}) : null;
+        share.onclick = canShare ? () => navigator.share({ files: [file], title: title || 'סרטון' }).catch(() => {}) : null;
     }
     setProgress('');
     window.showNotification('הסרטון מוכן! אפשר לצפות בו, להוריד או לשתף.', true);
@@ -982,25 +982,90 @@ function scheduleCloudPolling() {
     cloudPoll = setTimeout(() => { refreshCloudJobs().catch(() => {}); }, CLOUD_POLL_MS);
 }
 
+// הסרטון יורד כטקסט (JSON עם base64 בחלקים של עד 4MB) ונבנה מחדש בדפדפן,
+// כי סינון כמו נטפרי חוסם או מעכב קבצי וידאו שמגיעים מהרשת. אחרי ההרכבה הסרטון
+// מתנגן בחלון ונשמר מהזיכרון. אם ההורדה בחלקים נכשלת — קישור ישיר כגיבוי.
+const PART_CONCURRENCY = 4;
+const PART_ATTEMPTS = 3;
+
+function base64ToBytes(text) {
+    if (typeof Uint8Array.fromBase64 === 'function') return Uint8Array.fromBase64(text);
+    const binary = atob(text);
+    const bytes = new Uint8Array(binary.length);
+    for (let index = 0; index < binary.length; index++) bytes[index] = binary.charCodeAt(index);
+    return bytes;
+}
+
+async function fetchCloudVideoBlob(job, onProgress) {
+    const base = `/video/jobs/${encodeURIComponent(job.id)}`;
+    const manifest = await window.r2Request(`${base}/manifest`);
+    const total = Number(manifest?.parts);
+    if (!Number.isInteger(total) || total < 1 || total > 2000) throw new Error('manifest_invalid');
+    const parts = new Array(total);
+    let next = 0;
+    let done = 0;
+    const loadPart = async index => {
+        for (let attempt = 1; ; attempt++) {
+            try {
+                const payload = await window.r2Request(`${base}/part/${index}`, { timeoutMs: 120_000 });
+                if (typeof payload?.data !== 'string' || !payload.data) throw new Error('part_empty');
+                return base64ToBytes(payload.data);
+            } catch (error) {
+                if (attempt >= PART_ATTEMPTS) throw error;
+                await new Promise(resolve => setTimeout(resolve, 800 * attempt));
+            }
+        }
+    };
+    const worker = async () => {
+        while (next < total) {
+            const index = next++;
+            parts[index] = await loadPart(index);
+            done += 1;
+            onProgress?.(done / total);
+        }
+    };
+    await Promise.all(Array.from({ length: Math.min(PART_CONCURRENCY, total) }, worker));
+    const blob = new Blob(parts, { type: 'video/mp4' });
+    if (Number(manifest.bytes) && blob.size !== Number(manifest.bytes)) throw new Error('size_mismatch');
+    return blob;
+}
+
+async function downloadViaSignedLink(job) {
+    const payload = await window.r2Request(`/video/jobs/${encodeURIComponent(job.id)}/link`, { method: 'POST' });
+    if (!payload?.url) throw new Error('no_link');
+    const link = document.createElement('a');
+    link.href = payload.url;
+    link.rel = 'noopener';
+    link.download = videoFileName(job.title, 'video/mp4');
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+}
+
 async function downloadCloudVideo(job, button) {
-    if (button) button.disabled = true;
+    if (button?.disabled) return;
+    const label = button?.textContent || '';
+    if (button) { button.disabled = true; button.textContent = 'טוען…'; }
     try {
-        // קישור ישיר וחתום: הדפדפן מוריד את הקובץ בעצמו, גם בטלפון ובסרטון גדול.
-        const payload = await window.r2Request(`/video/jobs/${encodeURIComponent(job.id)}/link`, { method: 'POST' });
-        if (!payload?.url) throw new Error('no_link');
-        const link = document.createElement('a');
-        link.href = payload.url;
-        link.rel = 'noopener';
-        link.download = videoFileName(job.title, 'video/mp4');
-        document.body.appendChild(link);
-        link.click();
-        link.remove();
-        window.countUsage?.('downloads');
+        let blob;
+        try {
+            blob = await fetchCloudVideoBlob(job, fraction => {
+                if (button) button.textContent = `טוען… ${Math.round(fraction * 100)}%`;
+            });
+        } catch (error) {
+            console.warn('Cloud video: text download failed, trying direct link', error);
+            await downloadViaSignedLink(job);
+            window.countUsage?.('downloads');
+            return;
+        }
+        // נגן בחלון, עם כפתורי ההורדה והשיתוף, ושמירה מיידית מהזיכרון.
+        showResult(blob, 'video/mp4', job.title);
+        $('videoMakerDownloadBtn')?.click();
     } catch (error) {
         console.warn('Cloud video download failed', error);
-        window.showNotification(error?.message && error.message !== 'no_link' ? error.message : 'הורדת הסרטון נכשלה. נסה שוב.', false);
+        window.showNotification(error?.message && !/^[a-z_]+$/.test(error.message) ? error.message : 'הורדת הסרטון נכשלה. נסה שוב.', false);
     } finally {
-        if (button) button.disabled = false;
+        if (button) { button.disabled = false; button.textContent = label; }
     }
 }
 
