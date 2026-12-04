@@ -247,6 +247,40 @@ async function downloadVideoJob(request, env, id, url) {
   return new Response(object.body, { status: 200, headers });
 }
 
+// הורדה כטקסט: סינון (למשל נטפרי) חוסם או מעכב קבצי וידאו גדולים, אבל מעביר JSON.
+// הסרטון נשלח בחלקים של עד 4MB כמחרוזות base64, והדפדפן מרכיב מהם את ה-MP4.
+export const VIDEO_PART_BYTES = 4 * 1024 * 1024;
+
+function bytesToBase64(bytes) {
+  let binary = "";
+  for (let index = 0; index < bytes.length; index += 0x8000) binary += String.fromCharCode(...bytes.subarray(index, index + 0x8000));
+  return btoa(binary);
+}
+
+async function videoManifest(request, env, id) {
+  const { job } = await ownedJob(request, env, id);
+  if (job.status !== "done") throw apiError("הסרטון עדיין לא מוכן.", 409, "video_job_not_ready");
+  const head = await env.GALLERY_BUCKET.head(`${VIDEO_PREFIX}${id}/video.mp4`);
+  if (!head) throw apiError("קובץ הסרטון לא נמצא.", 404, "video_file_missing");
+  const parts = Math.ceil(head.size / VIDEO_PART_BYTES);
+  // התג משתנה אם הקובץ הוחלף, כדי שחלק ישן לא יתערבב בחדש.
+  const response = json(request, { success: true, bytes: head.size, parts, partBytes: VIDEO_PART_BYTES, etag: String(head.etag || "").replace(/[^A-Za-z0-9]/g, "").slice(0, 40), type: "video/mp4" });
+  response.headers.set("Cache-Control", "no-store");
+  return response;
+}
+
+async function videoPart(request, env, id, index) {
+  const { job } = await ownedJob(request, env, id);
+  if (job.status !== "done") throw apiError("הסרטון עדיין לא מוכן.", 409, "video_job_not_ready");
+  const object = await env.GALLERY_BUCKET.get(`${VIDEO_PREFIX}${id}/video.mp4`, { range: { offset: index * VIDEO_PART_BYTES, length: VIDEO_PART_BYTES } });
+  if (!object) throw apiError("קובץ הסרטון לא נמצא.", 404, "video_file_missing");
+  const bytes = new Uint8Array(await object.arrayBuffer());
+  if (!bytes.length) throw apiError("החלק המבוקש אינו קיים.", 404, "video_part_missing");
+  const response = json(request, { success: true, index, data: bytesToBase64(bytes) });
+  response.headers.set("Cache-Control", "private, no-store");
+  return response;
+}
+
 async function removeVideoJob(request, env, id) {
   const { job } = await ownedJob(request, env, id);
   if (job.status === "rendering") throw apiError("הסרטון בעיבוד כרגע. אפשר למחוק אותו כשיסתיים.", 409, "video_job_busy");
@@ -375,6 +409,9 @@ export async function handleVideoRequest(request, env, url, ctx) {
   const rest = match[2] || "";
   if (!rest && method === "GET") return readVideoJob(request, env, id);
   if (!rest && method === "DELETE") return removeVideoJob(request, env, id);
+  if (rest === "/manifest" && method === "GET") return videoManifest(request, env, id);
+  const partMatch = /^\/part\/(\d{1,4})$/.exec(rest);
+  if (partMatch && method === "GET") return videoPart(request, env, id, Number(partMatch[1]));
   if (rest === "/link" && method === "POST") return videoDownloadLink(request, env, id, url);
   if (rest === "/file" && method === "GET") return downloadVideoJob(request, env, id, url);
   if (rest === "/music" && method === "GET") return videoJobMusic(request, env, id);

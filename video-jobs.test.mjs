@@ -62,3 +62,31 @@ test('קישור הורדה חתום: עובד בלי כותרת Authorization, 
     const bad = new URL(`https://api.test/video/jobs/${id}/file?e=${expires}&s=forged`);
     await assert.rejects(() => handleVideoRequest(new Request(bad), env, bad), /פג/);
 });
+
+test('הורדה כטקסט: מניפסט וחלקי base64 של עד 4MB שמרכיבים בדיוק את הקובץ', async () => {
+    const { handleVideoRequest, VIDEO_PART_BYTES } = await import('./worker/video.js');
+    const id = 'vj_' + 'd'.repeat(24);
+    const file = new Uint8Array(VIDEO_PART_BYTES + 1000).map((_, index) => index % 251);
+    const env = {
+        SESSION_SIGNING_SECRET: 'test-secret-'.repeat(4),
+        GALLERY_DB: { prepare: () => ({ bind: () => ({ first: async () => ({ data_json: JSON.stringify({ status: 'done', title: 'אירוע' }), owner_uid: 'u1' }) }) }) },
+        GALLERY_BUCKET: {
+            head: async () => ({ size: file.length, etag: 'abc' }),
+            get: async (_key, { range }) => ({ arrayBuffer: async () => file.slice(range.offset, range.offset + range.length).buffer })
+        }
+    };
+    const { backgroundActors } = await import('./worker/background.js');
+    const call = async path => {
+        const url = new URL(`https://api.test${path}`);
+        const request = new Request(url);
+        // משתמש מחובר: requireUser מחזיר את השחקן שנרשם לבקשה.
+        backgroundActors.set(request, { uid: 'u1' });
+        return (await handleVideoRequest(request, env, url)).json();
+    };
+    const manifest = await call(`/video/jobs/${id}/manifest`);
+    assert.deepEqual([manifest.bytes, manifest.parts, manifest.type], [file.length, 2, 'video/mp4']);
+    const chunks = [];
+    for (let index = 0; index < manifest.parts; index++) chunks.push(Buffer.from((await call(`/video/jobs/${id}/part/${index}`)).data, 'base64'));
+    assert.equal(chunks[0].length, VIDEO_PART_BYTES);
+    assert.deepEqual(new Uint8Array(Buffer.concat(chunks)), file);
+});
