@@ -7,9 +7,9 @@
 //
 // פרטיות: בקשה ותוצר שייכים למי ששלח אותם בלבד (owner_uid). רק תמונות מאושרות
 // נכנסות לסרטון — המזהים נבדקים מול האוסף images ביצירה.
-import { requireUser } from "./auth.js";
+import { requireUser, signSessionPayload } from "./auth.js";
 import { readGalleryDocumentRow, safeImageId } from "./media.js";
-import { apiError, consumeRateLimit, corsHeaders, json, parseDocumentData } from "./util.js";
+import { apiError, constantTimeHexEqual, consumeRateLimit, corsHeaders, json, parseDocumentData } from "./util.js";
 import { backgroundActors } from "./background.js";
 
 export const VIDEO_JOBS_COLLECTION = "videoJobs";
@@ -205,14 +205,44 @@ async function readVideoJob(request, env, id) {
   return response;
 }
 
-async function downloadVideoJob(request, env, id) {
+// קישור הורדה ישיר וחתום לזמן קצר: הדפדפן מוריד את הקובץ בעצמו (גם בטלפון),
+// בלי לטעון אותו לזיכרון ובלי כותרת Authorization.
+const DOWNLOAD_LINK_MS = 10 * 60000;
+
+async function videoDownloadLink(request, env, id, url) {
   const { job } = await ownedJob(request, env, id);
   if (job.status !== "done") throw apiError("הסרטון עדיין לא מוכן.", 409, "video_job_not_ready");
+  const expires = Date.now() + DOWNLOAD_LINK_MS;
+  const signature = await signSessionPayload(env, `video-download:${id}:${expires}`);
+  const link = new URL(`/video/jobs/${id}/file`, url.origin);
+  link.searchParams.set("e", String(expires));
+  link.searchParams.set("s", signature);
+  const response = json(request, { success: true, url: link.href, expiresAt: expires });
+  response.headers.set("Cache-Control", "no-store");
+  return response;
+}
+
+function downloadFileName(title) {
+  const base = String(title || "סרטון").replace(/[\\/:*?"<>|\u0000-\u001f]/g, " ").replace(/\s+/g, " ").trim().slice(0, 80) || "סרטון";
+  return `${base}.mp4`;
+}
+
+async function downloadVideoJob(request, env, id, url) {
+  const expires = Number(url.searchParams.get("e"));
+  const signature = String(url.searchParams.get("s") || "");
+  if (!Number.isFinite(expires) || expires < Date.now() || expires > Date.now() + DOWNLOAD_LINK_MS + 60000 ||
+      !constantTimeHexEqual(signature, await signSessionPayload(env, `video-download:${id}:${expires}`))) {
+    throw apiError("קישור ההורדה פג. לחץ שוב על \"הורדה\".", 403, "video_link_expired");
+  }
+  const found = await readJob(env, id);
+  if (!found || found.job.status !== "done") throw apiError("הסרטון המבוקש אינו קיים.", 404, "video_job_not_found");
   const object = await env.GALLERY_BUCKET.get(`${VIDEO_PREFIX}${id}/video.mp4`);
   if (!object) throw apiError("קובץ הסרטון לא נמצא.", 404, "video_file_missing");
+  const name = downloadFileName(found.job.title);
   const headers = new Headers(corsHeaders(request, env));
   headers.set("Content-Type", "video/mp4");
   headers.set("Content-Length", String(object.size));
+  headers.set("Content-Disposition", `attachment; filename="video.mp4"; filename*=UTF-8''${encodeURIComponent(name)}`);
   headers.set("Cache-Control", "private, no-store");
   return new Response(object.body, { status: 200, headers });
 }
@@ -345,7 +375,8 @@ export async function handleVideoRequest(request, env, url, ctx) {
   const rest = match[2] || "";
   if (!rest && method === "GET") return readVideoJob(request, env, id);
   if (!rest && method === "DELETE") return removeVideoJob(request, env, id);
-  if (rest === "/file" && method === "GET") return downloadVideoJob(request, env, id);
+  if (rest === "/link" && method === "POST") return videoDownloadLink(request, env, id, url);
+  if (rest === "/file" && method === "GET") return downloadVideoJob(request, env, id, url);
   if (rest === "/music" && method === "GET") return videoJobMusic(request, env, id);
   if (rest === "/progress" && method === "POST") return videoJobProgress(request, env, id);
   if (/^\/upload\/(start|complete)$/.test(rest) && method === "POST") return videoJobUpload(request, env, id, url);
