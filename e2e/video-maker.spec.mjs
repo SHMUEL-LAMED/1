@@ -121,3 +121,39 @@ test('סרטון מהענן נטען כטקסט (JSON בחלקים) לנגן ש�
     await expect(dialog.locator('#videoMakerResultBox')).toBeVisible();
     expect(videoRequests).toEqual([]);
 });
+
+test('טעינת סרטון מהענן שנעצרה ממשיכה בלחיצה הבאה מאותו מקום, בלי להוריד שוב חלקים', async ({ page, worker }) => {
+    test.setTimeout(90_000);
+    worker.seedFolders(EVENT_FOLDERS).seedImages([imageRecord(1, { folderId: '2' })]);
+    await seedSession(page, { worker });
+    const id = 'vj_' + 'f'.repeat(24);
+    const bytes = Buffer.from(Array.from({ length: 6000 }, (_, index) => (index * 7) % 256));
+    const parts = [bytes.subarray(0, 2000), bytes.subarray(2000, 4000), bytes.subarray(4000)];
+    const hits = [0, 0, 0];
+    let failLast = true;
+    await page.route('**/video/jobs', route => route.fulfill({ json: { success: true, jobs: [{ id, status: 'done', title: 'חנוכה', size: bytes.length, progress: 1 }] } }));
+    await page.route(`**/video/jobs/${id}/manifest`, route => route.fulfill({ json: { success: true, bytes: bytes.length, parts: 3, etag: 'x1', type: 'video/mp4' } }));
+    await page.route(new RegExp(`/video/jobs/${id}/part/(\\d+)$`), route => {
+        const index = Number(/part\/(\d+)$/.exec(route.request().url())[1]);
+        hits[index] += 1;
+        if (index === 2 && failLast) return route.fulfill({ status: 503, json: { success: false } });
+        return route.fulfill({ json: { success: true, index, data: parts[index].toString('base64') } });
+    });
+    await page.goto('/');
+    await expect(page.locator('#photosGrid .gallery-card')).toHaveCount(1);
+    await page.evaluate(() => { window.state.selectedMediaIds = new Set(['img_e2e_1']); window.openSelectionVideoMaker(); });
+    const dialog = page.getByRole('dialog', { name: 'יצירת סרטון מהאלבום' });
+    const show = dialog.locator('#videoMakerCloudList').getByRole('button', { name: 'הצג' });
+    await show.click();
+    await expect(show).toBeEnabled({ timeout: 40_000 });
+    await expect(dialog.locator('#videoMakerResultBox')).toBeHidden();
+    expect(hits).toEqual([1, 1, 5]);
+    failLast = false;
+    await show.click();
+    await expect(dialog.locator('#videoMakerResult')).toHaveAttribute('src', /^blob:/);
+    // רק החלק החסר ירד שוב.
+    expect(hits).toEqual([1, 1, 6]);
+    const downloadPromise = page.waitForEvent('download');
+    await dialog.getByRole('button', { name: 'הורדת הסרטון' }).click();
+    expect(Buffer.compare(readFileSync(await (await downloadPromise).path()), bytes)).toBe(0);
+});

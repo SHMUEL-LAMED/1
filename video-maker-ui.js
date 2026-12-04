@@ -1018,7 +1018,10 @@ function scheduleCloudPolling() {
 // כי סינון כמו נטפרי חוסם או מעכב קבצי וידאו שמגיעים מהרשת. אחרי ההרכבה הסרטון
 // מתנגן בחלון ונשמר מהזיכרון. אם ההורדה בחלקים נכשלת — קישור ישיר כגיבוי.
 const PART_CONCURRENCY = 4;
-const PART_ATTEMPTS = 4;
+const PART_ATTEMPTS = 5;
+// חלקים שכבר ירדו נשמרים (לפי מזהה הסרטון ותג הקובץ), כך שלחיצה נוספת על
+// "הצג" אחרי תקלה ממשיכה מהמקום שבו נעצרה ולא מתחילה מחדש.
+const partCache = new Map();
 
 function base64ToBytes(text) {
     if (typeof Uint8Array.fromBase64 === 'function') return Uint8Array.fromBase64(text);
@@ -1033,9 +1036,18 @@ async function fetchCloudVideoBlob(job, onProgress) {
     const manifest = await window.r2Request(`${base}/manifest`);
     const total = Number(manifest?.parts);
     if (!Number.isInteger(total) || total < 1 || total > 2000) throw new Error('manifest_invalid');
-    const parts = new Array(total);
+    const cacheKey = `${job.id}|${manifest.etag || ''}|${total}|${manifest.bytes}`;
+    let cached = partCache.get(job.id);
+    if (!cached || cached.key !== cacheKey) {
+        cached = { key: cacheKey, parts: new Array(total) };
+        partCache.set(job.id, cached);
+    }
+    const parts = cached.parts;
+    const missing = [];
+    for (let index = 0; index < total; index++) if (!parts[index]) missing.push(index);
     let next = 0;
-    let done = 0;
+    let done = total - missing.length;
+    onProgress?.(done / total);
     const loadPart = async index => {
         for (let attempt = 1; ; attempt++) {
             try {
@@ -1044,20 +1056,21 @@ async function fetchCloudVideoBlob(job, onProgress) {
                 return base64ToBytes(payload.data);
             } catch (error) {
                 if (attempt >= PART_ATTEMPTS) throw error;
-                await new Promise(resolve => setTimeout(resolve, 800 * attempt));
+                await new Promise(resolve => setTimeout(resolve, 1500 * attempt));
             }
         }
     };
     const worker = async () => {
-        while (next < total) {
-            const index = next++;
+        while (next < missing.length) {
+            const index = missing[next++];
             parts[index] = await loadPart(index);
             done += 1;
             onProgress?.(done / total);
         }
     };
-    await Promise.all(Array.from({ length: Math.min(PART_CONCURRENCY, total) }, worker));
+    await Promise.all(Array.from({ length: Math.min(PART_CONCURRENCY, missing.length) }, worker));
     const blob = new Blob(parts, { type: 'video/mp4' });
+    partCache.delete(job.id);
     if (Number(manifest.bytes) && blob.size !== Number(manifest.bytes)) throw new Error('size_mismatch');
     return blob;
 }
@@ -1289,6 +1302,7 @@ window.stopVideoMaker = function() {
 function resetVideoMaker() {
     window.stopVideoMaker();
     stopCloudPolling();
+    partCache.clear();
     cloudJobs = [];
     renderCloudJobs();
     releaseAssets();

@@ -85,7 +85,7 @@ test('קישור הורדה חתום: עובד בלי כותרת Authorization, 
     await assert.rejects(() => handleVideoRequest(new Request(bad), env, bad), /פג/);
 });
 
-test('הורדה כטקסט: חלקים מוכנים מהענן עוברים כמו שהם, וסרטון ישן מומר ב-1MB — שניהם מרכיבים בדיוק את הקובץ', async () => {
+test('הורדה כטקסט: חלקים מוכנים מהענן עוברים כמו שהם, וסרטון ישן מומר ב-512KB — שניהם מרכיבים בדיוק את הקובץ', async () => {
     const { handleVideoRequest, VIDEO_PART_BYTES, VIDEO_FALLBACK_PART_BYTES } = await import('./worker/video.js');
     const { videoTextParts } = await import('./scripts/video-render.mjs');
     const { backgroundActors } = await import('./worker/background.js');
@@ -123,5 +123,5 @@ test('הורדה כטקסט: חלקים מוכנים מהענן עוברים כ�
     const ready = await run({ status: 'done', title: 'אירוע', textParts: 2 });
     assert.deepEqual([ready.manifest.bytes, ready.manifest.parts, ready.manifest.partBytes, ready.first], [file.length, 2, VIDEO_PART_BYTES, VIDEO_PART_BYTES]);
     const old = await run({ status: 'done', title: 'אירוע' });
-    assert.deepEqual([old.manifest.parts, old.manifest.partBytes, old.first], [5, VIDEO_FALLBACK_PART_BYTES, VIDEO_FALLBACK_PART_BYTES]);
+    assert.deepEqual([old.manifest.parts, old.manifest.partBytes, old.first], [9, VIDEO_FALLBACK_PART_BYTES, VIDEO_FALLBACK_PART_BYTES]);
 });
