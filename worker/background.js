@@ -120,7 +120,7 @@ async function backgroundSession(request, env) {
 function videoRendererAllowedPath(method, path) {
   if (method === "GET") return /^\/data\/images\/[^/]+$/.test(path) || /^\/media\/(approved|variants)\//.test(path) || /^\/video\/jobs\/vj_[0-9a-f]{24}\/music$/.test(path);
   if (method === "POST") return path === "/video/queue/next" || /^\/video\/jobs\/vj_[0-9a-f]{24}\/(progress|finish|upload\/start|upload\/complete)$/.test(path);
-  if (method === "PUT") return /^\/video\/jobs\/vj_[0-9a-f]{24}\/upload\/part$/.test(path);
+  if (method === "PUT") return /^\/video\/jobs\/vj_[0-9a-f]{24}\/upload\/(part|text)$/.test(path);
   return false;
 }
 

@@ -18,6 +18,17 @@ import { authenticate } from './background-jobs.mjs';
 const UPLOAD_PART_BYTES = 48 * 1024 * 1024;
 const STATIC_PORT = 8082;
 
+// הסרטון כחלקי טקסט: JSON עם base64 של עד 4MB לכל חלק (כמו VIDEO_PART_BYTES ב-worker/video.js).
+export const TEXT_PART_BYTES = 4 * 1024 * 1024;
+export function videoTextParts(bytes, partBytes = TEXT_PART_BYTES) {
+    const parts = [];
+    for (let offset = 0, index = 0; offset < bytes.length; offset += partBytes, index++) {
+        const data = Buffer.from(bytes.subarray(offset, offset + partBytes)).toString('base64');
+        parts.push(Buffer.from(JSON.stringify({ success: true, index, data })));
+    }
+    return parts;
+}
+
 // הקלט: זרם JPEG רציף ב-stdin ‏(image2pipe), fps פריימים לשנייה.
 export function ffmpegArgs({ music, output, duration, fps = 30 }) {
     const args = ['-y', '-hide_banner', '-loglevel', 'error',
@@ -183,7 +194,12 @@ export async function runVideoRender({ apiOrigin = process.env.GALLERY_API_ORIGI
                     parts.push(result.part);
                 }
                 await post(`/video/jobs/${job.id}/upload/complete?uploadId=${encodeURIComponent(uploadId)}`, { parts });
-                await post(`/video/jobs/${job.id}/finish`, { ok: true, durationSeconds: rendered.duration });
+                // חלקי הטקסט להורדה דרך סינון (base64 ב-JSON) — מוכנים כאן, כדי שה-Worker רק יעביר אותם.
+                const textParts = videoTextParts(bytes);
+                for (let index = 0; index < textParts.length; index++) {
+                    await api(`/video/jobs/${job.id}/upload/text?part=${index}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: textParts[index], timeoutMs: 300000 });
+                }
+                await post(`/video/jobs/${job.id}/finish`, { ok: true, durationSeconds: rendered.duration, textParts: textParts.length });
                 report(JSON.stringify({ job: job.id, done: true, bytes: bytes.length }));
                 await Promise.all([mp4Path, musicPath].filter(Boolean).map(file => fs.rm(file, { force: true })));
             } catch (error) {

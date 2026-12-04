@@ -90,9 +90,14 @@ async function saveJob(env, id, job, ownerUid) {
 }
 
 async function deleteJobFiles(env, id) {
-  const listed = await env.GALLERY_BUCKET.list({ prefix: `${VIDEO_PREFIX}${id}/`, limit: 20 });
-  const keys = (listed.objects || []).map(object => object.key);
-  if (keys.length) await env.GALLERY_BUCKET.delete(keys);
+  let cursor;
+  for (let page = 0; page < 20; page++) {
+    const listed = await env.GALLERY_BUCKET.list({ prefix: `${VIDEO_PREFIX}${id}/`, limit: 500, ...(cursor ? { cursor } : {}) });
+    const keys = (listed.objects || []).map(object => object.key);
+    if (keys.length) await env.GALLERY_BUCKET.delete(keys);
+    if (!listed.truncated) break;
+    cursor = listed.cursor;
+  }
 }
 
 async function deleteJob(env, id) {
@@ -249,7 +254,14 @@ async function downloadVideoJob(request, env, id, url) {
 
 // הורדה כטקסט: סינון (למשל נטפרי) חוסם או מעכב קבצי וידאו גדולים, אבל מעביר JSON.
 // הסרטון נשלח בחלקים של עד 4MB כמחרוזות base64, והדפדפן מרכיב מהם את ה-MP4.
+// חלקי הטקסט (base64 ב-JSON) מוכנים מראש: הענן שיוצר את הסרטון מעלה אותם
+// (text/<n>.json), וה-Worker רק מעביר אותם הלאה — בלי עבודת מעבד, כי המרת 4MB
+// ל-base64 בכל בקשה חורגת ממגבלת זמן המעבד של Worker. סרטון ישן בלי חלקים
+// מוכנים: ממירים בחלקים קטנים (1MB), כדי להישאר בתוך המגבלה.
 export const VIDEO_PART_BYTES = 4 * 1024 * 1024;
+export const VIDEO_FALLBACK_PART_BYTES = 1024 * 1024;
+const MAX_TEXT_PARTS = 2000;
+const textPartsOf = job => (Number.isInteger(job?.textParts) && job.textParts > 0 && job.textParts <= MAX_TEXT_PARTS ? job.textParts : 0);
 
 function bytesToBase64(bytes) {
   let binary = "";
@@ -262,9 +274,11 @@ async function videoManifest(request, env, id) {
   if (job.status !== "done") throw apiError("הסרטון עדיין לא מוכן.", 409, "video_job_not_ready");
   const head = await env.GALLERY_BUCKET.head(`${VIDEO_PREFIX}${id}/video.mp4`);
   if (!head) throw apiError("קובץ הסרטון לא נמצא.", 404, "video_file_missing");
-  const parts = Math.ceil(head.size / VIDEO_PART_BYTES);
+  const textParts = textPartsOf(job);
+  const partBytes = textParts ? VIDEO_PART_BYTES : VIDEO_FALLBACK_PART_BYTES;
+  const parts = textParts || Math.ceil(head.size / partBytes);
   // התג משתנה אם הקובץ הוחלף, כדי שחלק ישן לא יתערבב בחדש.
-  const response = json(request, { success: true, bytes: head.size, parts, partBytes: VIDEO_PART_BYTES, etag: String(head.etag || "").replace(/[^A-Za-z0-9]/g, "").slice(0, 40), type: "video/mp4" });
+  const response = json(request, { success: true, bytes: head.size, parts, partBytes, etag: String(head.etag || "").replace(/[^A-Za-z0-9]/g, "").slice(0, 40), type: "video/mp4" });
   response.headers.set("Cache-Control", "no-store");
   return response;
 }
@@ -272,7 +286,18 @@ async function videoManifest(request, env, id) {
 async function videoPart(request, env, id, index) {
   const { job } = await ownedJob(request, env, id);
   if (job.status !== "done") throw apiError("הסרטון עדיין לא מוכן.", 409, "video_job_not_ready");
-  const object = await env.GALLERY_BUCKET.get(`${VIDEO_PREFIX}${id}/video.mp4`, { range: { offset: index * VIDEO_PART_BYTES, length: VIDEO_PART_BYTES } });
+  const textParts = textPartsOf(job);
+  if (textParts) {
+    if (index >= textParts) throw apiError("החלק המבוקש אינו קיים.", 404, "video_part_missing");
+    const text = await env.GALLERY_BUCKET.get(`${VIDEO_PREFIX}${id}/text/${index}.json`);
+    if (!text) throw apiError("קובץ הסרטון לא נמצא.", 404, "video_file_missing");
+    const headers = new Headers(corsHeaders(request, env));
+    headers.set("Content-Type", "application/json; charset=utf-8");
+    headers.set("Cache-Control", "private, no-store");
+    headers.set("X-Content-Type-Options", "nosniff");
+    return new Response(text.body, { status: 200, headers });
+  }
+  const object = await env.GALLERY_BUCKET.get(`${VIDEO_PREFIX}${id}/video.mp4`, { range: { offset: index * VIDEO_FALLBACK_PART_BYTES, length: VIDEO_FALLBACK_PART_BYTES } });
   if (!object) throw apiError("קובץ הסרטון לא נמצא.", 404, "video_file_missing");
   const bytes = new Uint8Array(await object.arrayBuffer());
   if (!bytes.length) throw apiError("החלק המבוקש אינו קיים.", 404, "video_part_missing");
@@ -357,6 +382,14 @@ async function videoJobUpload(request, env, id, url) {
   await rendererJob(request, env, id);
   const key = `${VIDEO_PREFIX}${id}/video.mp4`;
   const action = url.pathname.split("/").pop();
+  if (action === "text") {
+    const index = Number(url.searchParams.get("part"));
+    if (!Number.isInteger(index) || index < 0 || index >= MAX_TEXT_PARTS) throw apiError("חלק לא תקין.", 400, "video_upload_invalid");
+    const length = Number(request.headers.get("Content-Length"));
+    if (!Number.isFinite(length) || length < 1 || length > 8 * 1024 * 1024) throw apiError("חלק לא תקין.", 400, "video_upload_invalid");
+    await env.GALLERY_BUCKET.put(`${VIDEO_PREFIX}${id}/text/${index}.json`, request.body, { httpMetadata: { contentType: "application/json" } });
+    return json(request, { success: true });
+  }
   if (action === "start") {
     const upload = await env.GALLERY_BUCKET.createMultipartUpload(key, { httpMetadata: { contentType: "video/mp4" } });
     return json(request, { success: true, uploadId: upload.uploadId });
@@ -386,7 +419,10 @@ async function finishVideoJob(request, env, id) {
   if (payload.ok) {
     const head = await env.GALLERY_BUCKET.head(`${VIDEO_PREFIX}${id}/video.mp4`);
     if (!head) throw apiError("קובץ הסרטון לא הועלה.", 409, "video_file_missing");
-    Object.assign(job, { status: "done", progress: 1, size: head.size, durationSeconds: Number(payload.durationSeconds) || 0, finishedAt: now, error: "" });
+    const textParts = Number(payload.textParts);
+    const expected = Math.ceil(head.size / VIDEO_PART_BYTES);
+    Object.assign(job, { status: "done", progress: 1, size: head.size, durationSeconds: Number(payload.durationSeconds) || 0, finishedAt: now, error: "",
+      textParts: textParts === expected && textParts <= MAX_TEXT_PARTS ? textParts : 0 });
   } else {
     Object.assign(job, { status: "failed", finishedAt: now, error: cleanText(payload.error, 200) || "יצירת הסרטון נכשלה." });
   }
@@ -417,7 +453,7 @@ export async function handleVideoRequest(request, env, url, ctx) {
   if (rest === "/music" && method === "GET") return videoJobMusic(request, env, id);
   if (rest === "/progress" && method === "POST") return videoJobProgress(request, env, id);
   if (/^\/upload\/(start|complete)$/.test(rest) && method === "POST") return videoJobUpload(request, env, id, url);
-  if (rest === "/upload/part" && method === "PUT") return videoJobUpload(request, env, id, url);
+  if ((rest === "/upload/part" || rest === "/upload/text") && method === "PUT") return videoJobUpload(request, env, id, url);
   if (rest === "/finish" && method === "POST") return finishVideoJob(request, env, id);
   return null;
 }
