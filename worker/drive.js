@@ -1,4 +1,5 @@
 // חיבור Google Drive: OAuth ואסימוני גישה.
+import { backgroundActors } from "./background.js";
 import { readMediaRecordForProbe, safeImageId, validateObjectKey } from "./media.js";
 import {
   requireUser
@@ -32,9 +33,9 @@ function driveRedirectUri(request, env) {
   return String(env.GOOGLE_DRIVE_REDIRECT_URI || `${new URL(request.url).origin}/drive/oauth/callback`).trim();
 }
 
-function driveSiteUrl(env, status = "connected") {
+function driveSiteUrl(env, status = "connected", upload = false) {
   const siteUrl = new URL(String(env.GOOGLE_DRIVE_SITE_URL || DEFAULT_DRIVE_SITE_URL).trim());
-  siteUrl.searchParams.set("drive", status);
+  siteUrl.searchParams.set(upload ? "driveUpload" : "drive", status);
   return siteUrl.toString();
 }
 
@@ -97,13 +98,18 @@ async function exchangeGoogleToken(body, env) {
   return payload;
 }
 
-async function startDriveOAuth(request, env) {
-  const user = await requireUser(request, env, ["admin", "super_admin"]);
+const UPLOAD_SCOPE = "https://www.googleapis.com/auth/drive.file";
+function uploadCredentialKey(uid) { return driveCredentialKey(uid).replace("/credentials/", "/upload-credentials/"); }
+
+async function startDriveOAuth(request, env, upload = false) {
+  const user = await requireUser(request, env, upload ? ["viewer", "uploader", "admin", "super_admin"] : ["admin", "super_admin"]);
+  if (upload && backgroundActors.has(request)) throw apiError("פעולה זו מיועדת למשתמשים.", 403, "drive_scope_denied");
   const { clientId } = requireDriveOAuthConfig(env);
   const state = randomUrlSafeToken();
   await writePrivateJson(env, driveStateKey(state), {
     uid: user.uid,
     email: user.email,
+    ...(upload ? { upload: true } : {}),
     createdAt: Date.now(),
     expiresAt: Date.now() + DRIVE_STATE_TTL_MS
   });
@@ -112,10 +118,10 @@ async function startDriveOAuth(request, env) {
     client_id: clientId,
     redirect_uri: driveRedirectUri(request, env),
     response_type: "code",
-    scope: GOOGLE_DRIVE_SCOPE,
+    scope: upload ? UPLOAD_SCOPE : GOOGLE_DRIVE_SCOPE,
     state,
     access_type: "offline",
-    include_granted_scopes: "true",
+    include_granted_scopes: upload ? "false" : "true",
     prompt: "consent",
     login_hint: user.email
   });
@@ -135,12 +141,13 @@ async function finishDriveOAuth(request, env, url) {
   if (!savedState || Number(savedState.expiresAt) < Date.now()) {
     return Response.redirect(driveSiteUrl(env, "state_error"), 302);
   }
+  const upload = savedState.upload === true;
   if (url.searchParams.get("error")) {
-    return Response.redirect(driveSiteUrl(env, "cancelled"), 302);
+    return Response.redirect(driveSiteUrl(env, "cancelled", upload), 302);
   }
 
   const code = url.searchParams.get("code");
-  if (!code) return Response.redirect(driveSiteUrl(env, "failed"), 302);
+  if (!code) return Response.redirect(driveSiteUrl(env, "failed", upload), 302);
   try {
     const { clientId, clientSecret } = requireDriveOAuthConfig(env);
     const token = await exchangeGoogleToken({
@@ -150,22 +157,24 @@ async function finishDriveOAuth(request, env, url) {
       redirect_uri: driveRedirectUri(request, env),
       grant_type: "authorization_code"
     }, env);
-    const existing = await readPrivateJson(env, driveCredentialKey(savedState.uid));
-    const refreshToken = token.refresh_token || existing?.refreshToken;
+    const credentialKey = upload ? uploadCredentialKey(savedState.uid) : driveCredentialKey(savedState.uid);
+    const existing = await readPrivateJson(env, credentialKey);
+    const refreshToken = token.refresh_token || (!upload ? existing?.refreshToken : null);
+    if (upload && !String(token.scope || "").split(/\s+/).includes(UPLOAD_SCOPE)) throw apiError("לא ניתנה הרשאת העלאה לדרייב.", 403, "drive_upload_scope_missing");
     if (!refreshToken) throw apiError("Google לא החזירה הרשאה קבועה. נסה לחבר את Drive שוב.", 502, "missing_refresh_token");
 
-    await writePrivateJson(env, driveCredentialKey(savedState.uid), {
+    await writePrivateJson(env, credentialKey, {
       refreshToken,
       accessToken: token.access_token,
       expiresAt: Date.now() + Number(token.expires_in || 3600) * 1000,
       email: savedState.email,
-      scope: token.scope || GOOGLE_DRIVE_SCOPE,
+      scope: token.scope || (upload ? UPLOAD_SCOPE : GOOGLE_DRIVE_SCOPE),
       updatedAt: Date.now()
     });
-    return Response.redirect(driveSiteUrl(env, "connected"), 302);
+    return Response.redirect(driveSiteUrl(env, "connected", upload), 302);
   } catch (error) {
     console.error("Drive OAuth callback failed", error);
-    return Response.redirect(driveSiteUrl(env, "failed"), 302);
+    return Response.redirect(driveSiteUrl(env, "failed", upload), 302);
   }
 }
 
@@ -238,10 +247,40 @@ export {
   disconnectDrive
 };
 
+async function persistentUploadToken(request, env) {
+  const actor = await requireUser(request, env, ["viewer", "uploader", "admin", "super_admin"]);
+  if (backgroundActors.has(request)) throw apiError("פעולה זו מיועדת למשתמשים.", 403, "drive_scope_denied");
+  const key = uploadCredentialKey(actor.uid);
+  const credential = await readPrivateJson(env, key);
+  if (!credential?.refreshToken || !String(credential.scope || "").split(/\s+/).includes(UPLOAD_SCOPE)) {
+    throw apiError("יש לחבר את Google Drive פעם אחת.", 401, "drive_upload_connect_required");
+  }
+  if (credential.accessToken && Number(credential.expiresAt) > Date.now() + DRIVE_ACCESS_TOKEN_SAFETY_MS) return credential.accessToken;
+  const { clientId, clientSecret } = requireDriveOAuthConfig(env);
+  try {
+    const token = await exchangeGoogleToken({ client_id: clientId, client_secret: clientSecret, refresh_token: credential.refreshToken, grant_type: "refresh_token" }, env);
+    const updated = { ...credential, accessToken: token.access_token, refreshToken: token.refresh_token || credential.refreshToken, expiresAt: Date.now() + Number(token.expires_in || 3600) * 1000, scope: token.scope || credential.scope };
+    if (!String(updated.scope).split(/\s+/).includes(UPLOAD_SCOPE)) throw apiError("הרשאת העלאה חסרה.", 401, "drive_upload_connect_required");
+    await writePrivateJson(env, key, updated);
+    return updated.accessToken;
+  } catch (error) {
+    if (error?.code === "drive_authorization_expired") {
+      await env.GALLERY_BUCKET.delete(key);
+      throw apiError("הרשאת Drive פגה. יש לחבר מחדש.", 401, "drive_upload_connect_required");
+    }
+    throw error;
+  }
+}
+export async function disconnectUploadDrive(request, env) {
+  const actor = await requireUser(request, env, ["viewer", "uploader", "admin", "super_admin"]);
+  if (backgroundActors.has(request)) throw apiError("פעולה זו מיועדת למשתמשים.", 403, "drive_scope_denied");
+  await env.GALLERY_BUCKET.delete(uploadCredentialKey(actor.uid));
+  return json(request, { success: true, connected: false });
+}
+
 /** Transfer exact R2 bytes using a Google resumable upload, bounded memory. */
 export async function uploadOriginalToDrive(request, env, key, name) {
-  const { accessToken } = await request.json().catch(() => ({}));
-  if (typeof accessToken !== "string" || !accessToken || accessToken.length > 4096) throw apiError("Missing Drive authorization", 401, "drive_token_missing");
+  const accessToken = await persistentUploadToken(request, env);
   const head = await env.GALLERY_BUCKET.head(key);
   if (!head || !head.size) throw apiError("Original file missing", 404, "original_missing");
   const type = head.httpMetadata?.contentType || "application/octet-stream";

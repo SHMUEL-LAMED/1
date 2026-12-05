@@ -40,7 +40,8 @@ import {
   finishDriveOAuth,
   getDriveAccessToken,
   uploadGalleryOriginalToDrive,
-  startDriveOAuth
+  startDriveOAuth,
+  disconnectUploadDrive
 } from "./worker/drive.js";
 import {
   clearResolvedClientErrors,
@@ -322,6 +323,8 @@ export default {
       if (request.method === "POST" && url.pathname === "/send-email") {
         return await sendEmail(request, env);
       }
+      if (request.method === "POST" && url.pathname === "/drive/upload/oauth/start") return await startDriveOAuth(request, env, true);
+      if (request.method === "DELETE" && url.pathname === "/drive/upload/connection") return await disconnectUploadDrive(request, env);
       if (request.method === "POST" && url.pathname === "/drive/oauth/start") {
         return await startDriveOAuth(request, env);
       }
