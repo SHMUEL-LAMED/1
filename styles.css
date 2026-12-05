@@ -3434,15 +3434,7 @@ body.gallery-locked #emptyState {
 /* במכשירים עם עכבר — הפעולות נחשפות במעבר או בפוקוס (שקיפות בלבד, כך שהן
    נשארות ניתנות ללחיצה). במגע הן תמיד גלויות. */
 @media (hover: hover) and (pointer: fine) {
-  /* הפעולות צפות מעל קצה השורה ואינן תופסות מקום — כך לשם התיקייה יש את כל הרוחב. */
   .collection-card-actions {
-    position: absolute;
-    inset-block-start: 10px;
-    inset-inline-end: 4px;
-    padding: 0;
-    border-radius: var(--r-md);
-    background-color: var(--surface);
-    box-shadow: 0 0 0 1px var(--line);
     opacity: 0;
     transition: opacity var(--dur-1) var(--ease-out);
   }

@@ -1788,7 +1788,7 @@ window._doRenderFolders = function() {
         const folderLabel = folderId === 'all' ? 'כל הארכיון' : window.escapeHtml(folder.name);
         const folderMeta = folderId === 'all'
             ? 'כל התמונות והסרטונים במקום אחד'
-            : (folder.syncedFromDrive ? 'מסונכרן מ־Google Drive' : (folder.eventDate ? window.escapeHtml(folderEventDateLabel(folder)) : 'אוסף מהגלריה'));
+            : (folder.eventDate ? window.escapeHtml(folderEventDateLabel(folder)) : 'אוסף מהגלריה');
         const folderIcon = folderId === 'all' ? 'layout-grid' : window.safeIconName(folder.icon);
         // תמונת השער שמנהל בחר, מעל הסמל; בלעדיה (או כשנמחקה) — הסמל כמו היום.
         const coverHtml = folderId === 'all' ? '' : folderCoverHtml(folder);
