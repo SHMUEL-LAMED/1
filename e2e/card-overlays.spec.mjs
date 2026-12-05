@@ -205,7 +205,7 @@ test.describe('בטלפון (390px)', () => {
         const order = await page.locator('#lightboxModal .lightbox-bar button').evaluateAll(nodes => nodes
             .filter(node => node.getBoundingClientRect().width > 0)
             .map(node => node.id || node.getAttribute('aria-label')));
-        expect(order).toEqual(['slideshowToggle', 'lightboxShare', 'lightboxFavorite', 'lightboxDownload', 'סגירת התצוגה המלאה']);
+        expect(order).toEqual(['slideshowToggle', 'lightboxShare', 'lightboxFavorite', 'lightboxDownload', 'lightboxDriveUpload', 'סגירת התצוגה המלאה']);
     });
 });
 

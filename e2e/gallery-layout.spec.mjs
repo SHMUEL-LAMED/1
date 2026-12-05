@@ -114,6 +114,8 @@ test('פסיפס שומר על יחס כל תמונה בלי חיתוך, בשו�
     await page.keyboard.press('Tab');
     await expect(cards(page).first().locator('.gallery-fav')).toBeFocused();
     await page.keyboard.press('Tab');
+    await expect(cards(page).first().getByRole('button', { name: 'העלה לדרייב' })).toBeFocused();
+    await page.keyboard.press('Tab');
     await expect(cards(page).nth(1).locator('.gallery-media')).toBeFocused();
 
     // גודל קטן: שורות נמוכות יותר ויותר כרטיסים בשורה הראשונה.

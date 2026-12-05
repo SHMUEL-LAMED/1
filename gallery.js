@@ -2181,7 +2181,6 @@ function buildGalleryCard(img, isEditBlocked) {
             </div>` : '';
     const actionHtml = !isEditBlocked ? `<div class="gallery-actions mt-4 pt-3 border-t border-slate-200 flex items-center justify-between opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity"><button type="button" onclick="changeImageFolder('${imageId}')" class="text-xs font-semibold px-2.5 py-1.5 rounded-lg flex items-center gap-1"><i data-lucide="folder-sync" class="w-3.5 h-3.5"></i>העבר</button><button type="button" onclick="handleDeleteImage('${imageId}')" class="p-1.5 text-slate-400 hover:text-red-500 hover:bg-red-500/10 rounded-lg" aria-label="מחיקת ${title}"><i data-lucide="trash-2" class="w-4 h-4"></i></button></div>` : '';
     return `<article class="overflow-hidden flex flex-col group relative fade-up gallery-card ${isSelected ? 'ring-2 ring-cyan-400 ring-offset-2 ring-offset-slate-950' : ''}${arranging ? ' is-arranging' : ''}" data-media-id="${imageId}"${arranging ? ' draggable="true"' : ''} style="--card-index:0${mediaRatio ? `;--media-ratio:${mediaRatio}` : ''}">
-            <button type="button" class="btn-secondary-dark btn-sm" style="${DRIVE_UPLOAD_BUTTON_STYLE}" title="העלה לדרייב" aria-label="העלה לדרייב" onclick="uploadGalleryToDrive(this, '${imageId}')">${DRIVE_UPLOAD_ICON}</button>
             <button type="button" class="gallery-media${isVideo ? ' is-loaded' : ''}${placeholderClass}"${placeholderStyle} onclick="${window.state.bulkSelectionMode ? `toggleMediaSelection(event, '${imageId}')` : `openLightbox('${imageId}')`}" aria-label="${window.state.bulkSelectionMode ? 'בחירת' : 'פתיחת'} ${altText}${isNew ? ' (חדש)' : ''}${isManualTag ? ' (תיוג ידני)' : ''}">
                 ${mediaHtml}
                 ${isNew ? '<span class="gallery-new-badge" aria-hidden="true">חדש</span>' : ''}
@@ -2191,6 +2190,7 @@ function buildGalleryCard(img, isEditBlocked) {
             </button>
             ${window.state.bulkSelectionMode ? `<button type="button" onclick="toggleMediaSelection(event, '${imageId}')" class="absolute top-3 left-3 z-30 w-9 h-9 rounded-full flex items-center justify-center border ${isSelected ? 'bg-cyan-400 text-slate-950 border-cyan-300' : 'bg-black/70 text-white border-white/30'}" aria-label="${isSelected ? 'ביטול בחירה' : 'בחירת הפריט'}"><i data-lucide="${isSelected ? 'circle-check-big' : 'circle'}" class="w-5 h-5"></i></button>` : ''}
             <button type="button" onclick="toggleFavorite(event, '${imageId}')" class="gallery-fav${window.state.bulkSelectionMode ? ' is-stacked' : ''}${isFavorite ? ' is-favorite' : ''}" aria-label="${isFavorite ? 'הסרה מהמועדפים' : 'הוספה למועדפים'}"><i data-lucide="heart" class="w-4 h-4 ${isFavorite ? 'fill-current' : ''}"></i></button>
+            <button type="button" class="btn-secondary-dark btn-sm" style="${DRIVE_UPLOAD_BUTTON_STYLE}" title="העלה לדרייב" aria-label="העלה לדרייב" onclick="uploadGalleryToDrive(this, '${imageId}')">${DRIVE_UPLOAD_ICON}</button>
             <div class="gallery-caption p-4 flex-1 flex flex-col justify-between relative z-10">
                 <span class="gallery-date-group" hidden></span>
                 ${arrangeHtml}
@@ -4223,7 +4223,7 @@ function updateLightbox(immediate = false) {
     if (lbDownload && imageUrl) {
         const drive = driveUploadButton(() => driveGalleryFile(img));
         drive.id = 'lightboxDriveUpload';
-        lbDownload.after(drive);
+        lbDownload.after?.(drive);
     }
     syncLightboxAdminTools(img, isVideo);
 

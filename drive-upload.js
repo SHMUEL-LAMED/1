@@ -31,7 +31,7 @@ export async function uploadToDrive(button, getFile) {
             ? '/video/jobs/' + encodeURIComponent(source.jobId) + '/drive'
             : '/drive/media/' + encodeURIComponent(source.imageId);
         const file = await window.r2Request(path, {
-            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            method: 'POST', timeoutMs: 600000, headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ accessToken: token })
         });
         if (!file?.id) throw new Error('לא התקבל אישור שמירה מדרייב.');
