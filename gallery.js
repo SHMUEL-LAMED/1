@@ -1,4 +1,4 @@
-import { uploadToDrive, driveUploadButton } from './drive-upload.js';
+import { uploadToDrive, driveUploadButton, DRIVE_UPLOAD_ICON, DRIVE_UPLOAD_BUTTON_STYLE } from './drive-upload.js';
 // gallery.js — הצגת הגלריה, מדיה, ניווט ותיקיות
 // נוצר מפיצול index.html למודולים נפרדים; הלוגיקה זהה למקור.
 
@@ -2182,7 +2182,7 @@ function buildGalleryCard(img, isEditBlocked) {
             </div>` : '';
     const actionHtml = !isEditBlocked ? `<div class="gallery-actions mt-4 pt-3 border-t border-slate-200 flex items-center justify-between opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity"><button type="button" onclick="changeImageFolder('${imageId}')" class="text-xs font-semibold px-2.5 py-1.5 rounded-lg flex items-center gap-1"><i data-lucide="folder-sync" class="w-3.5 h-3.5"></i>העבר</button><button type="button" onclick="handleDeleteImage('${imageId}')" class="p-1.5 text-slate-400 hover:text-red-500 hover:bg-red-500/10 rounded-lg" aria-label="מחיקת ${title}"><i data-lucide="trash-2" class="w-4 h-4"></i></button></div>` : '';
     return `<article class="overflow-hidden flex flex-col group relative fade-up gallery-card ${isSelected ? 'ring-2 ring-cyan-400 ring-offset-2 ring-offset-slate-950' : ''}${arranging ? ' is-arranging' : ''}" data-media-id="${imageId}"${arranging ? ' draggable="true"' : ''} style="--card-index:0${mediaRatio ? `;--media-ratio:${mediaRatio}` : ''}">
-            <button type="button" class="btn-secondary-dark btn-sm" onclick="uploadGalleryToDrive(this, '${imageId}')">העלה לדרייב</button>
+            <button type="button" class="btn-secondary-dark btn-sm" style="${DRIVE_UPLOAD_BUTTON_STYLE}" title="העלה לדרייב" aria-label="העלה לדרייב" onclick="uploadGalleryToDrive(this, '${imageId}')">${DRIVE_UPLOAD_ICON}</button>
             <button type="button" class="gallery-media${isVideo ? ' is-loaded' : ''}${placeholderClass}"${placeholderStyle} onclick="${window.state.bulkSelectionMode ? `toggleMediaSelection(event, '${imageId}')` : `openLightbox('${imageId}')`}" aria-label="${window.state.bulkSelectionMode ? 'בחירת' : 'פתיחת'} ${altText}${isNew ? ' (חדש)' : ''}${isManualTag ? ' (תיוג ידני)' : ''}">
                 ${mediaHtml}
                 ${isNew ? '<span class="gallery-new-badge" aria-hidden="true">חדש</span>' : ''}
