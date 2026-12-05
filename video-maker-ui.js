@@ -30,6 +30,8 @@ let activeJob = null;    // { cancelled, aborts:Set }
 let assets = null;       // { key, items, bitmaps:Map, seed }
 let player = null;       // { raf, recorder, audio, stop() }
 let resultUrl = '';
+// כתובת ה-MediaSource כשסרטון מהענן מתנגן תוך כדי טעינה.
+let resultStreamUrl = '';
 let brandSettings = null;
 
 // --- עזרים ---
@@ -145,6 +147,8 @@ function clearResult() {
     $('videoMakerResultBox')?.setAttribute('hidden', '');
     if (resultUrl) URL.revokeObjectURL(resultUrl);
     resultUrl = '';
+    if (resultStreamUrl) URL.revokeObjectURL(resultStreamUrl);
+    resultStreamUrl = '';
 }
 
 function releaseAssets() {
@@ -909,11 +913,21 @@ function showResult(blob, type, title = pendingAlbum?.title) {
     const video = $('videoMakerResult');
     if (video) video.src = resultUrl;
     $('videoMakerResultBox')?.removeAttribute('hidden');
+    attachResultFile(blob, type, title);
+    setProgress('');
+    window.showNotification('הסרטון מוכן! אפשר לצפות בו, להוריד או לשתף.', true);
+    window.scheduleIconRefresh?.();
+}
+
+// כפתורי ההורדה והשיתוף של התוצאה — לקובץ שכבר כולו בזיכרון.
+function attachResultFile(blob, type, title) {
+    if (!resultUrl) resultUrl = URL.createObjectURL(blob);
     const sizeMb = (blob.size / 1024 / 1024).toFixed(1);
     const meta = $('videoMakerResultMeta');
     if (meta) meta.textContent = `${type.includes('mp4') ? 'MP4' : 'WebM'} · ${sizeMb}MB`;
     const download = $('videoMakerDownloadBtn');
     if (download) {
+        download.disabled = false;
         download.onclick = () => {
             const link = document.createElement('a');
             link.href = resultUrl;
@@ -931,9 +945,6 @@ function showResult(blob, type, title = pendingAlbum?.title) {
         share.hidden = !canShare;
         share.onclick = canShare ? () => navigator.share({ files: [file], title: title || 'סרטון' }).catch(() => {}) : null;
     }
-    setProgress('');
-    window.showNotification('הסרטון מוכן! אפשר לצפות בו, להוריד או לשתף.', true);
-    window.scheduleIconRefresh?.();
 }
 
 // --- פתיחה, עצירה ואיפוס ---
@@ -1014,14 +1025,22 @@ function scheduleCloudPolling() {
     cloudPoll = setTimeout(() => { refreshCloudJobs().catch(() => {}); }, CLOUD_POLL_MS);
 }
 
-// הסרטון יורד כטקסט (JSON עם base64 בחלקים של עד 4MB) ונבנה מחדש בדפדפן,
-// כי סינון כמו נטפרי חוסם או מעכב קבצי וידאו שמגיעים מהרשת. אחרי ההרכבה הסרטון
-// מתנגן בחלון ונשמר מהזיכרון. אם ההורדה בחלקים נכשלת — קישור ישיר כגיבוי.
-const PART_CONCURRENCY = 4;
-const PART_ATTEMPTS = 5;
-// חלקים שכבר ירדו נשמרים (לפי מזהה הסרטון ותג הקובץ), כך שלחיצה נוספת על
-// "הצג" אחרי תקלה ממשיכה מהמקום שבו נעצרה ולא מתחילה מחדש.
+// הסרטון יורד כטקסט (JSON עם base64 בחלקים) ונבנה מחדש בדפדפן, כי סינון כמו
+// נטפרי חוסם או מעכב קבצי וידאו שמגיעים מהרשת.
+// • סרטון מקוטע (manifest.codecs): מתנגן בחלון כבר מהחלקים הראשונים (MediaSource),
+//   והשאר ממשיך להיטען ברקע. בלי MediaSource — מנגנים כשהכול ירד.
+// • חלק שלא מתקדם 20 שניות נעצר ומנוסה שוב. בסוף הטעינה חלק איטי מקבל בקשה
+//   כפולה, והראשונה שמסתיימת מנצחת — כך הטעינה לא נתקעת על החלק האחרון.
+// • חלקים שירדו נשמרים, כך שלחיצה נוספת על "הצג" ממשיכה מאותה נקודה.
+const PART_CONCURRENCY = 6;
+const PART_ATTEMPTS = 6;
+const PART_STALL_MS = 20_000;
+const PART_HEDGE_MIN_MS = 6_000;
 const partCache = new Map();
+// הסרטון האחרון שנטען במלואו — פתיחה חוזרת שלו מיידית.
+let cloudBlobCache = null;
+// הטעינה הנוכחית: טעינה חדשה או סגירת החלון עוצרות אותה (החלקים שירדו נשמרים).
+let cloudLoad = null;
 
 function base64ToBytes(text) {
     if (typeof Uint8Array.fromBase64 === 'function') return Uint8Array.fromBase64(text);
@@ -1031,71 +1050,280 @@ function base64ToBytes(text) {
     return bytes;
 }
 
-async function fetchCloudVideoBlob(job, onProgress) {
+function cancelledError() {
+    return Object.assign(new Error('cancelled'), { name: 'AbortError' });
+}
+
+// מוריד את כל החלקים (מה שעוד חסר), onPart(index, bytes) לכל חלק שמוכן — גם לחלקים
+// שכבר היו בזיכרון — ומחזיר את כל החלקים לפי הסדר.
+async function loadCloudVideoParts(job, manifest, { signal, onProgress, onPart }) {
     const base = `/video/jobs/${encodeURIComponent(job.id)}`;
-    const manifest = await window.r2Request(`${base}/manifest`);
-    const total = Number(manifest?.parts);
-    if (!Number.isInteger(total) || total < 1 || total > 2000) throw new Error('manifest_invalid');
-    const cacheKey = `${job.id}|${manifest.etag || ''}|${total}|${manifest.bytes}`;
+    const total = Number(manifest.parts);
+    const bytesTotal = Number(manifest.bytes) || 0;
+    const partBytes = Number(manifest.partBytes) || Math.ceil(bytesTotal / total) || 1;
+    const cacheKey = `${job.id}|${manifest.etag || ''}|${total}|${bytesTotal}`;
     let cached = partCache.get(job.id);
     if (!cached || cached.key !== cacheKey) {
         cached = { key: cacheKey, parts: new Array(total) };
+        partCache.clear();
         partCache.set(job.id, cached);
     }
     const parts = cached.parts;
-    const missing = [];
-    for (let index = 0; index < total; index++) if (!parts[index]) missing.push(index);
+    // התקדמות לפי בתים שהגיעו (גם בתוך חלק), כדי שהאחוזים יזוזו ברציפות.
+    const expected = index => Math.ceil(Math.max(1, Math.min(partBytes, bytesTotal - index * partBytes)) / 3) * 4 + 48;
+    let expectedTotal = 0;
+    for (let index = 0; index < total; index++) expectedTotal += expected(index);
+    const received = new Map();
+    let doneUnits = 0;
+    const report = () => {
+        let inflight = 0;
+        for (const [index, count] of received) inflight += Math.min(count, expected(index));
+        onProgress?.(Math.min(1, (doneUnits + inflight) / expectedTotal));
+    };
+    const queue = [];
+    for (let index = 0; index < total; index++) {
+        if (parts[index]) { doneUnits += expected(index); onPart?.(index, parts[index]); } else queue.push(index);
+    }
+    report();
     let next = 0;
-    let done = total - missing.length;
-    onProgress?.(done / total);
-    const loadPart = async index => {
-        for (let attempt = 1; ; attempt++) {
-            try {
-                const payload = await window.r2Request(`${base}/part/${index}`, { timeoutMs: 120_000 });
+    const durations = [];
+    const hedgeDelay = () => {
+        if (!durations.length) return 20_000;
+        const sorted = [...durations].sort((a, b) => a - b);
+        return Math.max(PART_HEDGE_MIN_MS, sorted[Math.floor(sorted.length / 2)] * 2.5);
+    };
+    const loadPart = index => new Promise((resolve, reject) => {
+        const controllers = new Set();
+        const startedAt = Date.now();
+        let settled = false, failures = 0, running = 0, attempts = 0, hedgeTimer = null;
+        const settle = (error, value) => {
+            if (settled) return;
+            settled = true;
+            clearInterval(hedgeTimer);
+            signal?.removeEventListener('abort', onAbort);
+            for (const controller of controllers) controller.abort();
+            if (error) reject(error); else resolve(value);
+        };
+        const onAbort = () => settle(cancelledError());
+        if (signal?.aborted) { settle(cancelledError()); return; }
+        signal?.addEventListener('abort', onAbort, { once: true });
+        const attempt = () => {
+            if (settled) return;
+            const controller = new AbortController();
+            controllers.add(controller);
+            running += 1;
+            attempts += 1;
+            let got = 0;
+            // a= שונה בכל ניסיון, כדי שאף מטמון בדרך לא יחזיר תשובה שנקטעה.
+            window.r2FetchJson(`${base}/part/${index}?a=${attempts}`, {
+                signal: controller.signal,
+                stallMs: PART_STALL_MS,
+                onBytes: count => {
+                    got += count;
+                    if (got > (received.get(index) || 0)) { received.set(index, got); report(); }
+                }
+            }).then(payload => {
                 if (typeof payload?.data !== 'string' || !payload.data) throw new Error('part_empty');
-                return base64ToBytes(payload.data);
-            } catch (error) {
-                if (attempt >= PART_ATTEMPTS) throw error;
-                await new Promise(resolve => setTimeout(resolve, 1500 * attempt));
-            }
-        }
-    };
+                const bytes = base64ToBytes(payload.data);
+                durations.push(Date.now() - startedAt);
+                settle(null, bytes);
+            }).catch(error => {
+                controllers.delete(controller);
+                running -= 1;
+                if (settled) return;
+                failures += 1;
+                if (failures >= PART_ATTEMPTS) { if (!running) settle(error); return; }
+                if (!running) setTimeout(() => tracked(), Math.min(8000, 1000 * failures));
+            });
+        };
+        // בקשה כפולה רק בסוף (אין עוד חלקים שממתינים), כדי לא להעמיס באמצע. נבדק כל
+        // שנייה, כי הזמן הצפוי לחלק מתעדכן ככל שחלקים אחרים מסתיימים.
+        let lastAttemptAt = Date.now();
+        const baseAttempt = attempt;
+        const tracked = () => { lastAttemptAt = Date.now(); baseAttempt(); };
+        hedgeTimer = setInterval(() => {
+            if (settled || running !== 1 || next < queue.length) return;
+            if (Date.now() - lastAttemptAt >= hedgeDelay()) tracked();
+        }, 1000);
+        tracked();
+    });
+    let failure = null;
     const worker = async () => {
-        while (next < missing.length) {
-            const index = missing[next++];
-            parts[index] = await loadPart(index);
-            done += 1;
-            onProgress?.(done / total);
+        while (next < queue.length && !failure) {
+            const index = queue[next++];
+            try {
+                parts[index] = await loadPart(index);
+            } catch (error) {
+                failure = failure || error;
+                return;
+            }
+            received.delete(index);
+            doneUnits += expected(index);
+            report();
+            onPart?.(index, parts[index]);
         }
     };
-    await Promise.all(Array.from({ length: Math.min(PART_CONCURRENCY, missing.length) }, worker));
-    const blob = new Blob(parts, { type: 'video/mp4' });
-    partCache.delete(job.id);
-    if (Number(manifest.bytes) && blob.size !== Number(manifest.bytes)) throw new Error('size_mismatch');
-    return blob;
+    await Promise.all(Array.from({ length: Math.min(PART_CONCURRENCY, queue.length) }, worker));
+    if (signal?.aborted) throw cancelledError();
+    if (failure) throw failure;
+    return parts;
 }
 
+// ניגון תוך כדי טעינה: החלקים נכנסים ל-MediaSource לפי הסדר. כל תקלה כאן
+// (דפדפן, זיכרון) לא עוצרת את הטעינה — בסוף מנגנים מהקובץ המלא.
+function createCloudStreamer(MediaSourceType, mime, duration, onFirstData) {
+    const video = $('videoMakerResult');
+    const mediaSource = new MediaSourceType();
+    const url = URL.createObjectURL(mediaSource);
+    if (window.ManagedMediaSource && MediaSourceType === window.ManagedMediaSource) video.disableRemotePlayback = true;
+    let sourceBuffer = null;
+    let failed = false;
+    let nextIndex = 0;
+    const pending = new Map();
+    const opened = new Promise((resolve, reject) => {
+        mediaSource.addEventListener('sourceopen', resolve, { once: true });
+        setTimeout(() => reject(new Error('mediasource_not_opened')), 15_000);
+    });
+    video.src = url;
+    const appendOnce = bytes => new Promise((resolve, reject) => {
+        const cleanup = () => {
+            sourceBuffer.removeEventListener('updateend', onEnd);
+            sourceBuffer.removeEventListener('error', onError);
+        };
+        const onEnd = () => { cleanup(); resolve(); };
+        const onError = () => { cleanup(); reject(new Error('append_failed')); };
+        sourceBuffer.addEventListener('updateend', onEnd);
+        sourceBuffer.addEventListener('error', onError);
+        try { sourceBuffer.appendBuffer(bytes); } catch (error) { cleanup(); reject(error); }
+    });
+    const removeRange = (start, end) => new Promise(resolve => {
+        sourceBuffer.addEventListener('updateend', resolve, { once: true });
+        try { sourceBuffer.remove(start, end); } catch { resolve(); }
+    });
+    const append = async bytes => {
+        try {
+            await appendOnce(bytes);
+        } catch (error) {
+            // אין מקום: מפנים את מה שכבר נוגן ומנסים שוב פעם אחת.
+            const until = (video.currentTime || 0) - 10;
+            if (error?.name !== 'QuotaExceededError' || until <= 0) throw error;
+            await removeRange(0, until);
+            await appendOnce(bytes);
+        }
+    };
+    let chain = opened.then(() => {
+        sourceBuffer = mediaSource.addSourceBuffer(mime);
+        if (duration > 0) { try { mediaSource.duration = duration; } catch { /* יתעדכן מהקטעים */ } }
+    });
+    const fail = error => {
+        if (!failed) console.warn('Cloud video streaming fell back to the full file', error);
+        failed = true;
+        pending.clear();
+    };
+    const pump = () => {
+        chain = chain.then(async () => {
+            while (!failed && pending.has(nextIndex)) {
+                const bytes = pending.get(nextIndex);
+                pending.delete(nextIndex);
+                await append(bytes);
+                nextIndex += 1;
+                if (nextIndex === 1) onFirstData?.();
+            }
+        }).catch(fail);
+    };
+    chain.catch(fail);
+    return {
+        url,
+        push(index, bytes) {
+            if (failed || index < nextIndex) return;
+            pending.set(index, bytes);
+            pump();
+        },
+        async finish(total) {
+            await chain.catch(() => {});
+            if (failed || nextIndex < total) return false;
+            try { mediaSource.endOfStream(); } catch { /* כבר נסגר */ }
+            return true;
+        }
+    };
+}
 
-// הסרטון נטען כטקסט בחלקים ומוצג בנגן שבתוך החלון — בלי לעבור לכתובת אחרת
-// ובלי הורדה אוטומטית. "הורדת הסרטון" שומרת אותו מהזיכרון.
+// "הצג": הסרטון נטען כטקסט בחלקים ומוצג בנגן שבתוך החלון — בלי לעבור לכתובת
+// אחרת ובלי הורדה אוטומטית. "הורדת הסרטון" שומרת אותו מהזיכרון.
 async function downloadCloudVideo(job, button) {
     if (button?.disabled) return;
+    cloudLoad?.abort();
+    const controller = new AbortController();
+    const load = { abort: () => controller.abort() };
+    cloudLoad = load;
     const label = button?.textContent || '';
-    if (button) { button.disabled = true; button.textContent = 'טוען…'; }
+    const setLabel = text => { if (button) button.textContent = text; };
+    if (button) button.disabled = true;
+    setLabel('טוען…');
+    const video = $('videoMakerResult');
+    const resumeAt = video && resultStreamUrl && video.currentTime > 1 ? video.currentTime : 0;
+    let streaming = null;
     try {
-        const blob = await fetchCloudVideoBlob(job, fraction => {
-            if (button) button.textContent = `טוען… ${Math.round(fraction * 100)}%`;
+        if (cloudBlobCache?.jobId === job.id) {
+            showResult(cloudBlobCache.blob, 'video/mp4', job.title);
+            revealCloudResult(true);
+            return;
+        }
+        const manifest = await window.r2Request(`/video/jobs/${encodeURIComponent(job.id)}/manifest`);
+        const total = Number(manifest?.parts);
+        if (!Number.isInteger(total) || total < 1 || total > 2000) throw new Error('manifest_invalid');
+        const MediaSourceType = window.ManagedMediaSource || window.MediaSource;
+        const mime = manifest.fragmented && manifest.codecs ? `video/mp4; codecs="${manifest.codecs}"` : '';
+        if (mime && MediaSourceType?.isTypeSupported?.(mime)) {
+            clearResult();
+            streaming = createCloudStreamer(MediaSourceType, mime, Number(manifest.duration) || 0, () => {
+                if (cloudLoad !== load) return;
+                if (resumeAt) video.currentTime = resumeAt;
+                revealCloudResult(true);
+            });
+            resultStreamUrl = streaming.url;
+            const download = $('videoMakerDownloadBtn');
+            if (download) { download.disabled = true; download.onclick = null; }
+            const share = $('videoMakerShareBtn');
+            if (share) share.hidden = true;
+            const meta = $('videoMakerResultMeta');
+            if (meta) meta.textContent = `MP4 · ${(Number(manifest.bytes) / 1024 / 1024).toFixed(1)}MB`;
+        }
+        const parts = await loadCloudVideoParts(job, manifest, {
+            signal: controller.signal,
+            onProgress: fraction => { if (cloudLoad === load) setLabel(`טוען… ${Math.round(fraction * 100)}%`); },
+            onPart: (index, bytes) => streaming?.push(index, bytes)
         });
+        const blob = new Blob(parts, { type: 'video/mp4' });
+        if (Number(manifest.bytes) && blob.size !== Number(manifest.bytes)) throw new Error('size_mismatch');
+        partCache.delete(job.id);
+        cloudBlobCache = { jobId: job.id, blob };
+        if (cloudLoad !== load) return;
+        if (streaming && await streaming.finish(total)) {
+            attachResultFile(blob, 'video/mp4', job.title);
+            window.showNotification('הסרטון נטען במלואו. אפשר גם להוריד או לשתף.', true);
+            return;
+        }
+        const at = streaming && video ? video.currentTime : resumeAt;
         showResult(blob, 'video/mp4', job.title);
-        const box = $('videoMakerResultBox');
-        box?.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
-        $('videoMakerResult')?.play?.()?.catch?.(() => {});
+        if (at && video) video.currentTime = at;
+        revealCloudResult(true);
     } catch (error) {
+        if (error?.name === 'AbortError' || cloudLoad !== load) return;
         console.warn('Cloud video load failed', error);
-        window.showNotification(error?.message && !/^[a-z_]+$/.test(error.message) ? error.message : 'טעינת הסרטון נכשלה. בדוק את החיבור ולחץ שוב על "הצג".', false);
+        const message = error?.message && !/^[a-z_]+$/.test(error.message) && error.code !== 'stalled' ? error.message : '';
+        window.showNotification(message || (streaming ? 'הטעינה נעצרה. לחץ שוב על "הצג" כדי להמשיך מאותה נקודה.' : 'טעינת הסרטון נכשלה. בדוק את החיבור ולחץ שוב על "הצג".'), false);
     } finally {
+        if (cloudLoad === load) cloudLoad = null;
         if (button) { button.disabled = false; button.textContent = label; }
     }
+}
+
+function revealCloudResult(play) {
+    const box = $('videoMakerResultBox');
+    box?.removeAttribute('hidden');
+    box?.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
+    if (play) $('videoMakerResult')?.play?.()?.catch?.(() => {});
 }
 
 async function deleteCloudVideo(job) {
@@ -1295,6 +1523,8 @@ window.stopVideoMaker = function() {
         activeJob = null;
     }
     stopPlayer();
+    cloudLoad?.abort();
+    cloudLoad = null;
     setProgress('');
     setBusy(false);
 };
@@ -1303,6 +1533,7 @@ function resetVideoMaker() {
     window.stopVideoMaker();
     stopCloudPolling();
     partCache.clear();
+    cloudBlobCache = null;
     cloudJobs = [];
     renderCloudJobs();
     releaseAssets();

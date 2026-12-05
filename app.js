@@ -766,21 +766,71 @@ async function r2Request(path, options = {}) {
     const onOuterAbort = () => controller.abort();
     outerSignal?.addEventListener('abort', onOuterAbort, { once: true });
     let response;
+    let payload = null;
+    // הזמן הקצוב חל גם על קריאת התשובה: תשובה שנתקעה באמצע (סינון, רשת) לא
+    // משאירה את הבקשה ממתינה לנצח.
     try {
-        response = await fetch(`${R2_WORKER_BASE_URL}${path}`, { ...fetchOptions, headers, signal: controller.signal });
-    } catch (error) {
-        if (outerSignal?.aborted) throw uploadCancelledError();
-        if (error?.name === 'AbortError') throw new Error('ההעלאה ארכה יותר מדי. בדוק את החיבור ונסה שוב.');
-        throw new Error('לא ניתן להתחבר לשרת האחסון. נסה שוב בעוד רגע.');
+        try {
+            response = await fetch(`${R2_WORKER_BASE_URL}${path}`, { ...fetchOptions, headers, signal: controller.signal });
+        } catch (error) {
+            if (outerSignal?.aborted) throw uploadCancelledError();
+            if (error?.name === 'AbortError') throw new Error('ההעלאה ארכה יותר מדי. בדוק את החיבור ונסה שוב.');
+            throw new Error('לא ניתן להתחבר לשרת האחסון. נסה שוב בעוד רגע.');
+        }
+        try { payload = await response.json(); } catch (error) {
+            if (outerSignal?.aborted) throw uploadCancelledError();
+            if (controller.signal.aborted) throw new Error('ההעלאה ארכה יותר מדי. בדוק את החיבור ונסה שוב.');
+        }
     } finally {
         clearTimeout(timeoutId);
         outerSignal?.removeEventListener('abort', onOuterAbort);
     }
-
-    let payload = null;
-    try { payload = await response.json(); } catch (error) {}
     if (!response.ok) throw storageError(response.status, payload);
     return payload;
+}
+
+// קריאת JSON גדול (חלקי סרטון) בזרימה: onBytes מדווח כמה הגיע, ואם לא מגיע
+// כלום stallMs — הבקשה נעצרת ונזרקת שגיאה שאפשר לנסות שוב (במקום להיתקע).
+async function r2FetchJson(path, { signal, stallMs = 20000, maxMs = 180000, onBytes } = {}) {
+    if (signal?.aborted) throw uploadCancelledError();
+    const token = await window.getFirebaseIdToken();
+    const controller = new AbortController();
+    const abort = () => controller.abort();
+    signal?.addEventListener('abort', abort, { once: true });
+    let stallTimer = null;
+    const arm = () => { clearTimeout(stallTimer); stallTimer = setTimeout(abort, stallMs); };
+    const maxTimer = setTimeout(abort, maxMs);
+    arm();
+    try {
+        const response = await fetch(`${R2_WORKER_BASE_URL}${path}`, { headers: { Authorization: `Bearer ${token}` }, cache: 'no-store', signal: controller.signal });
+        arm();
+        if (!response.ok) {
+            let payload = null;
+            try { payload = await response.json(); } catch (error) {}
+            throw storageError(response.status, payload);
+        }
+        const reader = response.body?.getReader?.();
+        if (!reader) return await response.json();
+        const decoder = new TextDecoder();
+        let text = '';
+        for (;;) {
+            const { done, value } = await reader.read();
+            if (done) break;
+            arm();
+            text += decoder.decode(value, { stream: true });
+            onBytes?.(value.byteLength);
+        }
+        text += decoder.decode();
+        return JSON.parse(text);
+    } catch (error) {
+        if (signal?.aborted) throw uploadCancelledError();
+        if (controller.signal.aborted) throw Object.assign(new Error('הטעינה נעצרה. מנסה שוב…'), { code: 'stalled' });
+        throw error;
+    } finally {
+        clearTimeout(stallTimer);
+        clearTimeout(maxTimer);
+        signal?.removeEventListener('abort', abort);
+    }
 }
 
 // אותו חוזה כמו r2Request, אבל עם דיווח התקדמות של השליחה (XMLHttpRequest —
@@ -1655,6 +1705,7 @@ window.sha256 = sha256;
 window.dataUrlToBlob = dataUrlToBlob;
 window.formatBytes = formatBytes;
 window.r2Request = r2Request;
+window.r2FetchJson = r2FetchJson;
 window.R2_WORKER_BASE_URL = R2_WORKER_BASE_URL;
 window.API_ENVIRONMENT = API_ENVIRONMENT;
 

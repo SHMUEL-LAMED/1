@@ -94,8 +94,8 @@ test('סרטון מהענן נטען כטקסט (JSON בחלקים) לנגן ש�
     page.on('request', request => { if (/\/file|\.mp4/.test(request.url())) videoRequests.push(request.url()); });
     await page.route('**/video/jobs', route => route.fulfill({ json: { success: true, jobs: [{ id, status: 'done', title: 'שמחת תורה', size: bytes.length, progress: 1 }] } }));
     await page.route(`**/video/jobs/${id}/manifest`, route => route.fulfill({ json: { success: true, bytes: bytes.length, parts: 2, type: 'video/mp4' } }));
-    await page.route(new RegExp(`/video/jobs/${id}/part/(\\d+)$`), route => {
-        const index = Number(/part\/(\d+)$/.exec(route.request().url())[1]);
+    await page.route(new RegExp(`/video/jobs/${id}/part/(\\d+)(?:\\?|$)`), route => {
+        const index = Number(/part\/(\d+)/.exec(route.request().url())[1]);
         route.fulfill({ json: { success: true, index, data: parts[index].toString('base64') } });
     });
     await page.goto('/');
@@ -133,8 +133,8 @@ test('טעינת סרטון מהענן שנעצרה ממשיכה בלחיצה ה
     let failLast = true;
     await page.route('**/video/jobs', route => route.fulfill({ json: { success: true, jobs: [{ id, status: 'done', title: 'חנוכה', size: bytes.length, progress: 1 }] } }));
     await page.route(`**/video/jobs/${id}/manifest`, route => route.fulfill({ json: { success: true, bytes: bytes.length, parts: 3, etag: 'x1', type: 'video/mp4' } }));
-    await page.route(new RegExp(`/video/jobs/${id}/part/(\\d+)$`), route => {
-        const index = Number(/part\/(\d+)$/.exec(route.request().url())[1]);
+    await page.route(new RegExp(`/video/jobs/${id}/part/(\\d+)(?:\\?|$)`), route => {
+        const index = Number(/part\/(\d+)/.exec(route.request().url())[1]);
         hits[index] += 1;
         if (index === 2 && failLast) return route.fulfill({ status: 503, json: { success: false } });
         return route.fulfill({ json: { success: true, index, data: parts[index].toString('base64') } });
@@ -147,13 +147,65 @@ test('טעינת סרטון מהענן שנעצרה ממשיכה בלחיצה ה
     await show.click();
     await expect(show).toBeEnabled({ timeout: 40_000 });
     await expect(dialog.locator('#videoMakerResultBox')).toBeHidden();
-    expect(hits).toEqual([1, 1, 5]);
+    expect(hits.slice(0, 2)).toEqual([1, 1]);
+    expect(hits[2]).toBeGreaterThanOrEqual(6);
+    const failedTries = hits[2];
     failLast = false;
     await show.click();
     await expect(dialog.locator('#videoMakerResult')).toHaveAttribute('src', /^blob:/);
     // רק החלק החסר ירד שוב.
-    expect(hits).toEqual([1, 1, 6]);
+    expect(hits).toEqual([1, 1, failedTries + 1]);
     const downloadPromise = page.waitForEvent('download');
     await dialog.getByRole('button', { name: 'הורדת הסרטון' }).click();
+    expect(Buffer.compare(readFileSync(await (await downloadPromise).path()), bytes)).toBe(0);
+});
+
+test('סרטון מקוטע מתנגן בחלון כבר בזמן הטעינה, וחלק אחרון שנתקע מקבל בקשה נוספת ולא תוקע את הטעינה', async ({ page, worker }) => {
+    test.setTimeout(90_000);
+    worker.seedFolders(EVENT_FOLDERS).seedImages([imageRecord(1, { folderId: '2' })]);
+    await seedSession(page, { worker });
+    const id = 'vj_' + '1'.repeat(24);
+    const bytes = readFileSync(new URL('./assets/fragmented.mp4', import.meta.url));
+    const partBytes = 16 * 1024;
+    const parts = [];
+    for (let offset = 0; offset < bytes.length; offset += partBytes) parts.push(bytes.subarray(offset, offset + partBytes));
+    const last = parts.length - 1;
+    const hits = new Array(parts.length).fill(0);
+    await page.route('**/video/jobs', route => route.fulfill({ json: { success: true, jobs: [{ id, status: 'done', title: 'חנוכה', size: bytes.length, progress: 1 }] } }));
+    await page.route(`**/video/jobs/${id}/manifest`, route => route.fulfill({ json: {
+        success: true, bytes: bytes.length, parts: parts.length, partBytes, etag: 's1', type: 'video/mp4',
+        codecs: 'avc1.64000d', fragmented: true, duration: 4 } }));
+    await page.route(new RegExp(`/video/jobs/${id}/part/(\\d+)(?:\\?|$)`), route => {
+        const index = Number(/part\/(\d+)/.exec(route.request().url())[1]);
+        hits[index] += 1;
+        // הבקשה הראשונה לחלק האחרון לא נענית לעולם — כמו תשובה שנתקעה בסינון.
+        if (index === last && hits[index] === 1) return;
+        return route.fulfill({ json: { success: true, index, data: parts[index].toString('base64') } });
+    });
+    await page.goto('/');
+    await expect(page.locator('#photosGrid .gallery-card')).toHaveCount(1);
+    await page.evaluate(() => { window.state.selectedMediaIds = new Set(['img_e2e_1']); window.openSelectionVideoMaker(); });
+    const dialog = page.getByRole('dialog', { name: 'יצירת סרטון מהאלבום' });
+    const startUrl = page.url();
+    await dialog.locator('#videoMakerCloudList').getByRole('button', { name: 'הצג' }).click();
+    // הנגן שבחלון כבר מקבל וידאו, בזמן שהחלק האחרון עוד תקוע.
+    const buffered = () => page.evaluate(() => {
+        const video = document.getElementById('videoMakerResult');
+        return video.readyState >= 2 && video.buffered.length ? video.buffered.end(0) : 0;
+    });
+    await expect.poll(buffered, { timeout: 15_000 }).toBeGreaterThan(1);
+    await expect(dialog.locator('#videoMakerResultBox')).toBeVisible();
+    await expect(dialog.getByRole('button', { name: 'הורדת הסרטון' })).toBeDisabled();
+    expect(hits[last]).toBe(1);
+    expect(await page.evaluate(() => document.getElementById('videoMakerResult').duration)).toBeCloseTo(4, 0);
+    // בקשה נוספת לחלק התקוע משלימה את הטעינה.
+    const download = dialog.getByRole('button', { name: 'הורדת הסרטון' });
+    await expect(download).toBeEnabled({ timeout: 30_000 });
+    expect(hits[last]).toBe(2);
+    expect(hits.slice(0, last).every(count => count === 1)).toBe(true);
+    expect(await buffered()).toBeGreaterThan(3.5);
+    expect(page.url()).toBe(startUrl);
+    const downloadPromise = page.waitForEvent('download');
+    await download.click();
     expect(Buffer.compare(readFileSync(await (await downloadPromise).path()), bytes)).toBe(0);
 });
