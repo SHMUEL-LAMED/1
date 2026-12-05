@@ -225,7 +225,7 @@ export async function runVideoRender({ apiOrigin = process.env.GALLERY_API_ORIGI
                             if (!response.ok) throw new Error('encoder_failed');
                         };
                         return window.renderVideoHeadless({
-                            title: job.title, subtitle: job.subtitle, records, options: job.options,
+                            title: job.title, subtitle: job.subtitle, outro: job.outro || '', records, options: job.options,
                             brand: job.brand || {}, brandText: job.brand?.text || '',
                             onProgress: (phase, value) => window.reportVideoProgress(phase, value),
                             onStart: info => send('/__video-start', JSON.stringify(info)),

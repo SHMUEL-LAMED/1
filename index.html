@@ -765,6 +765,11 @@
                         <i data-lucide="heart" class="w-4 h-4"></i> המועדפים שלי
                         <span id="profileFavoritesCount" class="profile-action-count badge u-num">0</span>
                     </button>
+                    <!-- הסרטונים שנוצרו בענן (video-maker-ui.js: openMyVideos) מחכים כאן. -->
+                    <button id="profileVideosButton" type="button" onclick="openMyVideos()" class="profile-action-card profile-action-videos" aria-haspopup="dialog">
+                        <i data-lucide="clapperboard" class="w-4 h-4"></i> הסרטונים שלי
+                        <span id="profileVideosCount" class="profile-action-count badge u-num" hidden>0</span>
+                    </button>
                     <button id="contactManagerButton" type="button" onclick="openUserConversation()" class="profile-action-card profile-action-message">
                         <i data-lucide="message-circle-more" class="w-4 h-4"></i> פנייה למנהל
                     </button>
@@ -1266,7 +1271,7 @@
     <div id="videoMakerModal" class="fixed inset-0 z-[120] flex items-center justify-center p-4 hidden" role="dialog" aria-modal="true" aria-labelledby="videoMakerHeading" aria-describedby="videoMakerSummary" data-mode="idle">
         <div class="modal-card modal-animate-popup video-maker-card">
             <div class="modal-head">
-                <h3 id="videoMakerHeading"><i data-lucide="clapperboard" class="w-5 h-5"></i> יצירת סרטון מהאלבום</h3>
+                <h3 id="videoMakerHeading"><i data-lucide="clapperboard" class="w-5 h-5"></i> <span id="videoMakerHeadingText">יצירת סרטון מהאלבום</span></h3>
                 <button type="button" onclick="closeModal('videoMakerModal')" class="modal-close" aria-label="סגירת יוצר הסרטונים"><i data-lucide="x" class="w-5 h-5"></i></button>
             </div>
             <div class="modal-body video-maker-body">
@@ -1287,7 +1292,8 @@
                         <div id="videoMakerCloudBox" class="video-maker-cloud" hidden>
                             <h4><i data-lucide="cloud" class="w-4 h-4"></i> הסרטונים שלי בענן</h4>
                             <ul id="videoMakerCloudList" class="video-maker-cloud-list" aria-live="polite"></ul>
-                            <p class="field-hint">סרטון מוכן נשמר להורדה 7 ימים ואז נמחק.</p>
+                            <p id="videoMakerCloudEmpty" class="field-hint" hidden>עדיין לא יצרת סרטונים. פתחו אירוע ולחצו "צור סרטון" — הסרטון יחכה לכם כאן כשיהיה מוכן.</p>
+                            <p class="field-hint">סרטון מוכן מחכה לך גם בפרופיל ("הסרטונים שלי") ונשמר 30 יום.</p>
                         </div>
                         <div id="videoMakerResultBox" class="video-maker-result" hidden>
                             <video id="videoMakerResult" controls playsinline></video>
@@ -1299,6 +1305,10 @@
                         </div>
                     </div>
                     <form id="videoMakerForm" class="video-maker-options" onsubmit="event.preventDefault()">
+                        <label class="field"><span class="field-label">כותרת הפתיחה</span><input type="text" id="videoMakerTitleText" maxlength="120" autocomplete="off"></label>
+                        <label class="field"><span class="field-label">שורת משנה (רשות)</span><input type="text" id="videoMakerSubtitleText" maxlength="120" autocomplete="off" placeholder="למשל: שמחת תורה תשפ״ז"></label>
+                        <label class="field"><span class="field-label">משפט הסיום</span><input type="text" id="videoMakerOutroText" maxlength="80" autocomplete="off" placeholder="תודה שצפיתם"></label>
+                        <label class="field"><span class="field-label">מראה</span><select name="look"></select></label>
                         <label class="field"><span class="field-label">סגנון המעברים</span><select name="transition"></select></label>
                         <label class="field"><span class="field-label">פורמט</span><select name="aspect"></select></label>
                         <label class="field"><span class="field-label">ערכת צבע</span><select name="theme"></select></label>
@@ -1318,10 +1328,13 @@
                             <label class="admin-check-row"><input type="checkbox" name="titleCard"> <span>שקופיות פתיחה וסיום</span></label>
                             <label class="admin-check-row"><input type="checkbox" name="captions"> <span>כיתובים מתחת לתמונות</span></label>
                             <label class="admin-check-row"><input type="checkbox" name="logo"> <span>הלוגו של הגלריה</span></label>
+                            <label class="admin-check-row"><input type="checkbox" name="collage"> <span>קולאז'ים — כמה תמונות יחד מדי פעם</span></label>
+                            <label class="admin-check-row"><input type="checkbox" name="beatSync"> <span>סנכרון המעברים לקצב המוזיקה</span></label>
                         </div>
                         <label class="field"><span class="field-label">מוזיקת רקע (רשות, מהמכשיר שלך)</span>
                             <input type="file" id="videoMakerMusic" accept="audio/*" aria-describedby="videoMakerMusicHint">
                         </label>
+                        <p class="field-hint video-maker-tempo" id="videoMakerTempo" role="status" aria-live="polite" hidden></p>
                         <p class="field-hint" id="videoMakerMusicHint">אפשר גם קובץ ארוך וגדול: המוזיקה נחתכת אוטומטית לאורך הסרטון לפני השליחה (MP3 ו־WAV בכל גודל, פורמט אחר עד 50MB), ונגמרת בעמעום.</p>
                         <p class="field-hint">הסרטון נוצר בענן ולא במכשיר שלך — אפשר לסגור את החלון ואת הדפדפן. כשיהיה מוכן (MP4) הוא יופיע כאן להורדה. התצוגה המקדימה בלבד מתנגנת במכשיר.</p>
                     </form>

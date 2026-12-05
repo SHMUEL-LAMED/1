@@ -138,6 +138,13 @@
   background: color-mix(in srgb, var(--surface-2) 60%, transparent);
 }
 .video-maker-checks { display: grid; gap: 8px; }
+.video-maker-tempo { color: var(--accent); font-weight: 600; }
+.video-maker-tempo[hidden] { display: none; }
+/* "הסרטונים שלי" מהפרופיל: רק הספרייה והנגן, בלי כלי היצירה. */
+#videoMakerModal[data-library] :is(.video-maker-options, .video-maker-stage, #videoMakerPreviewBtn, #videoMakerCloudBtn) { display: none; }
+#videoMakerModal[data-library] .video-maker-layout { grid-template-columns: minmax(0, 1fr); }
+#profileVideosCount[hidden] { display: none; }
+#profileVideosCount[data-working="1"]::after { content: "…"; }
 .video-maker-options input[type="file"] { inline-size: 100%; color: var(--ink-2); font-size: var(--t-small); }
 .video-maker-result {
   display: grid;

@@ -27,7 +27,11 @@ export const VIDEO_TRANSITIONS = Object.freeze([
     { id: 'flash', label: 'הבזק אור' },
     { id: 'pixelate', label: 'פסיפס' },
     { id: 'split', label: 'פיצול מהמרכז' },
-    { id: 'cube', label: 'קובייה מסתובבת' }
+    { id: 'cube', label: 'קובייה מסתובבת' },
+    { id: 'lightleak', label: 'אור דולף' },
+    { id: 'spin', label: 'סחרור' },
+    { id: 'diamond', label: 'יהלום' },
+    { id: 'glide', label: 'דפדוף אנכי' }
 ]);
 export const TRANSITION_IDS = Object.freeze(VIDEO_TRANSITIONS.map(item => item.id).filter(id => id !== 'mix'));
 
@@ -63,10 +67,40 @@ export function videoSize(rawOptions) {
 export const VIDEO_THEMES = Object.freeze({
     gold: { label: 'זהב לילי', background: '#0B0D1A', accent: '#E2B866', ink: '#FFF4DC', glow: 'rgba(226, 184, 102, 0.35)' },
     royal: { label: 'כחול מלכותי', background: '#081232', accent: '#8FB5FF', ink: '#EEF3FF', glow: 'rgba(110, 150, 255, 0.35)' },
-    ivory: { label: 'שנהב', background: '#F4EEE2', accent: '#9A6A26', ink: '#2A2118', glow: 'rgba(154, 106, 38, 0.25)' }
+    ivory: { label: 'שנהב', background: '#F4EEE2', accent: '#9A6A26', ink: '#2A2118', glow: 'rgba(154, 106, 38, 0.25)' },
+    emerald: { label: 'אזמרגד', background: '#05140F', accent: '#5FD3A2', ink: '#E9FFF5', glow: 'rgba(95, 211, 162, 0.32)' },
+    silver: { label: 'כסף ושיש', background: '#0E1014', accent: '#C9D2DE', ink: '#F7F9FC', glow: 'rgba(201, 210, 222, 0.30)' },
+    stone: { label: 'אבן ירושלמית', background: '#1C1610', accent: '#E8C98F', ink: '#FFF6E6', glow: 'rgba(232, 201, 143, 0.35)' }
+});
+
+// "מראה" — שכבת צבע ואווירה מעל כל הסרטון (מצויר על הבמה בסוף כל פריים).
+export const VIDEO_LOOKS = Object.freeze({
+    clean: { label: 'נקי וחד' },
+    cinematic: { label: 'קולנועי (פסים, וינייט וגרעין)' },
+    warm: { label: 'חם וזוהר' },
+    vintage: { label: 'סרט ישן' },
+    noir: { label: 'שחור־לבן אמנותי' }
+});
+
+// הגדרות הצבע של כל מראה, לציור: מסנן CSS ל-Canvas, וינייט (0–1), גרעין (0–1),
+// פסי קולנוע (חלק מהגובה), זוהר (0–1), וריצוד בהירות של סרט ישן.
+export const LOOK_STYLES = Object.freeze({
+    clean: { filter: 'none', vignette: 0, grain: 0, letterbox: 0, bloom: 0, flicker: 0 },
+    cinematic: { filter: 'contrast(1.12) saturate(1.08)', vignette: 0.55, grain: 0.06, letterbox: 0.1, bloom: 0, flicker: 0 },
+    warm: { filter: 'saturate(1.18) sepia(0.18) brightness(1.04)', vignette: 0.35, grain: 0.02, letterbox: 0, bloom: 0.22, flicker: 0 },
+    vintage: { filter: 'sepia(0.55) contrast(1.08) saturate(0.85)', vignette: 0.7, grain: 0.12, letterbox: 0, bloom: 0, flicker: 0.04 },
+    noir: { filter: 'grayscale(1) contrast(1.22) brightness(1.03)', vignette: 0.6, grain: 0.08, letterbox: 0, bloom: 0, flicker: 0 }
 });
 
 export const SLIDE_SECONDS_OPTIONS = Object.freeze([2, 3, 4, 5, 6]);
+// קולאז': אחרי כל COLLAGE_EVERY תמונות בודדות — שקופית אחת עם COLLAGE_SIZE תמונות יחד.
+export const COLLAGE_EVERY = 4;
+export const COLLAGE_SIZE = 3;
+export const COLLAGE_SECONDS_FACTOR = 1.5;
+// סנכרון לקצב: הטווח שבו הקצב נחשב אמין.
+export const BPM_MIN = 60;
+export const BPM_MAX = 200;
+export const BEAT_OFFSET_MAX_MS = 4000;
 export const TRANSITION_SECONDS = 0.9;
 export const TITLE_SECONDS = 3.2;
 export const OUTRO_SECONDS = 2.6;
@@ -83,7 +117,12 @@ export const DEFAULT_VIDEO_OPTIONS = Object.freeze({
     captions: true,
     logo: true,
     quality: 'hd',
-    order: 'chronological'
+    order: 'chronological',
+    look: 'cinematic',
+    collage: true,
+    beatSync: true,
+    bpm: 0,
+    beatOffset: 0
 });
 
 export function normalizeVideoOptions(raw) {
@@ -95,15 +134,29 @@ export function normalizeVideoOptions(raw) {
     const slideSeconds = SLIDE_SECONDS_OPTIONS.includes(seconds) ? seconds : DEFAULT_VIDEO_OPTIONS.slideSeconds;
     const quality = Object.hasOwn(VIDEO_QUALITIES, source.quality) ? source.quality : DEFAULT_VIDEO_OPTIONS.quality;
     const order = Object.hasOwn(VIDEO_ORDERS, source.order) ? source.order : DEFAULT_VIDEO_OPTIONS.order;
+    const look = Object.hasOwn(VIDEO_LOOKS, source.look) ? source.look : DEFAULT_VIDEO_OPTIONS.look;
     const flag = (key) => (typeof source[key] === 'boolean' ? source[key] : DEFAULT_VIDEO_OPTIONS[key]);
+    const bpmRaw = Number(source.bpm);
+    const bpm = bpmRaw >= BPM_MIN && bpmRaw <= BPM_MAX ? Math.round(bpmRaw * 100) / 100 : 0;
+    const offsetRaw = Number(source.beatOffset);
+    const beatOffset = bpm && offsetRaw > 0 ? Math.min(BEAT_OFFSET_MAX_MS, Math.round(offsetRaw)) : 0;
     return {
         transition, aspect, theme, slideSeconds,
         kenBurns: flag('kenBurns'),
         titleCard: flag('titleCard'),
         captions: flag('captions'),
         logo: flag('logo'),
-        quality, order
+        quality, order, look,
+        collage: flag('collage'),
+        beatSync: flag('beatSync'),
+        bpm, beatOffset
     };
+}
+
+// הקצב שהסרטון נצמד אליו (שניות לפעמה), או 0 כשאין סנכרון.
+export function beatSeconds(rawOptions) {
+    const options = normalizeVideoOptions(rawOptions);
+    return options.beatSync && options.bpm ? 60 / options.bpm : 0;
 }
 
 function secureUrl(value) {
@@ -258,25 +311,152 @@ export function transitionFor(options, index, seed) {
     return pick;
 }
 
-// השקופיות של הסרטון: פתיחה (אם נבחרה), התמונות, וסיום. כל שקופית מתחילה
-// TRANSITION_SECONDS לפני שהקודמת מסתיימת — זה זמן המעבר.
+// סדר השקופיות של התמונות: בודדות, ואחרי כל COLLAGE_EVERY — קולאז' של
+// COLLAGE_SIZE תמונות (רק כשנשארו מספיק תמונות). לא תלוי בזרע, כך שאורך
+// הסרטון ידוע מראש (המוזיקה נחתכת לפיו לפני השליחה).
+export function photoSlidePlan(count, collage = true) {
+    const total = Math.max(0, Math.trunc(Number(count)) || 0);
+    const plan = [];
+    let singles = 0;
+    for (let index = 0; index < total;) {
+        if (collage && singles >= COLLAGE_EVERY && total - index >= COLLAGE_SIZE) {
+            plan.push({ kind: 'collage', items: Array.from({ length: COLLAGE_SIZE }, (_, offset) => index + offset) });
+            index += COLLAGE_SIZE;
+            singles = 0;
+        } else {
+            plan.push({ kind: 'photo', item: index });
+            index += 1;
+            singles += 1;
+        }
+    }
+    return plan;
+}
+
+// היחידה שהמעברים נצמדים אליה: פעמה אחת, או שתיים בשיר מהיר (פחות מ-0.4 שנ' לפעמה).
+export function beatUnit(beat) {
+    if (!(beat > 0)) return 0;
+    return beat < 0.4 ? beat * 2 : beat;
+}
+
+// הנקודה הקרובה על רשת הפעמות (offset + k·unit) שאינה מוקדמת מ-minimum.
+export function snapToBeat(time, unit, offset = 0, minimum = -Infinity) {
+    if (!(unit > 0)) return time;
+    let k = Math.round((time - offset) / unit);
+    let snapped = offset + k * unit;
+    while (snapped < minimum - 1e-9) { k += 1; snapped = offset + k * unit; }
+    return snapped;
+}
+
+// השקופיות של הסרטון: פתיחה (אם נבחרה), התמונות (וקולאז'ים), וסיום. כל שקופית
+// מתחילה TRANSITION_SECONDS לפני שהקודמת מסתיימת — זה זמן המעבר. בסנכרון לקצב
+// כל מעבר מתחיל בדיוק על פעמה של המוזיקה.
 export function buildTimeline(itemCount, rawOptions = {}, seed = 1) {
     const options = normalizeVideoOptions(rawOptions);
     const count = Math.max(0, Math.trunc(Number(itemCount)) || 0);
     const slides = [];
     if (count && options.titleCard) slides.push({ kind: 'title', seconds: TITLE_SECONDS });
-    for (let index = 0; index < count; index += 1) slides.push({ kind: 'photo', item: index, seconds: options.slideSeconds });
+    for (const entry of photoSlidePlan(count, options.collage)) {
+        const seconds = entry.kind === 'collage' ? options.slideSeconds * COLLAGE_SECONDS_FACTOR : options.slideSeconds;
+        slides.push({ ...entry, seconds });
+    }
     if (count && options.titleCard) slides.push({ kind: 'outro', seconds: OUTRO_SECONDS });
 
+    const unit = beatUnit(beatSeconds(options));
+    const offset = options.beatOffset / 1000;
     let cursor = 0;
     const timeline = slides.map((slide, index) => {
         const start = cursor;
-        const end = start + slide.seconds;
-        cursor = end - (index < slides.length - 1 ? TRANSITION_SECONDS : 0);
-        return { ...slide, index, start, end, transition: index < slides.length - 1 ? transitionFor(options, index, seed) : null };
+        const last = index === slides.length - 1;
+        let seconds = slide.seconds;
+        if (!last) {
+            let next = start + seconds - TRANSITION_SECONDS;
+            // המעבר הבא על פעמה; לפחות שנייה וחצי של שקופית לפני שהוא מתחיל.
+            if (unit) next = snapToBeat(next, unit, offset, start + 1.5);
+            seconds = next - start + TRANSITION_SECONDS;
+            cursor = next;
+        }
+        return { ...slide, seconds, index, start, end: start + seconds, transition: last ? null : transitionFor(options, index, seed) };
     });
     const duration = timeline.length ? timeline[timeline.length - 1].end : 0;
-    return { slides: timeline, duration, options };
+    return { slides: timeline, duration, options, beat: beatSeconds(options), beatOffset: offset };
+}
+
+// "דופק" קטן בכל פעמה: 1 ברגע הפעמה ודועך במהירות. 0 בלי סנכרון.
+export function beatPulse(time, beat, offset = 0) {
+    if (!(beat > 0)) return 0;
+    const since = time - offset;
+    if (since < 0) return 0;
+    const phase = (since % beat) / beat;
+    return Math.exp(-phase * 7);
+}
+
+// --- זיהוי הקצב של המוזיקה (בדפדפן, מהשמע המפוענח) ---
+
+// עוצמת ה"התחלות" (onsets) לאורך הזמן: אנרגיה בחלונות של hop דגימות, והעלייה
+// החיובית בלוגריתם שלה. מחזיר { envelope, rate } — rate נקודות לשנייה.
+export function onsetEnvelope(samples, sampleRate, hop = 512) {
+    const data = samples || [];
+    const step = Math.max(1, Math.trunc(hop));
+    const frames = Math.floor(data.length / step);
+    const energy = new Float32Array(frames);
+    for (let frame = 0; frame < frames; frame += 1) {
+        let sum = 0;
+        const base = frame * step;
+        for (let index = 0; index < step; index += 1) {
+            const value = data[base + index] || 0;
+            sum += value * value;
+        }
+        energy[frame] = Math.log1p(1000 * sum / step);
+    }
+    const envelope = new Float32Array(frames);
+    for (let frame = 1; frame < frames; frame += 1) envelope[frame] = Math.max(0, energy[frame] - energy[frame - 1]);
+    return { envelope, rate: sampleRate / step };
+}
+
+// הקצב (BPM) וזמן הפעמה הראשונה (ms) ממעטפת ההתחלות, בשיטת אוטוקורלציה.
+// מעדיף קצבים סביב 120 כשיש כפילות (60/120/240). null כשאין קצב ברור.
+export function estimateTempo(envelope, rate, { min = BPM_MIN + 10, max = BPM_MAX - 20 } = {}) {
+    const env = envelope || [];
+    if (!(rate > 0) || env.length < rate * 4) return null;
+    let mean = 0;
+    for (const value of env) mean += value;
+    mean /= env.length;
+    const centered = Float32Array.from(env, value => value - mean);
+    const minLag = Math.max(1, Math.floor(rate * 60 / max));
+    const maxLag = Math.ceil(rate * 60 / min);
+    let best = null;
+    let zero = 0;
+    for (const value of centered) zero += value * value;
+    if (!(zero > 0)) return null;
+    for (let lag = minLag; lag <= maxLag; lag += 1) {
+        let sum = 0;
+        for (let index = lag; index < centered.length; index += 1) sum += centered[index] * centered[index - lag];
+        // משקל עדין לקצבים "רגילים" (לוג-נורמלי סביב 120).
+        const bpm = rate * 60 / lag;
+        const weight = Math.exp(-0.5 * Math.pow(Math.log2(bpm / 120) / 0.9, 2));
+        const score = (sum / zero) * weight;
+        if (!best || score > best.score) best = { lag, score };
+    }
+    if (!best || best.score < 0.02) return null;
+    // דיוק תת-דגימה בעזרת פרבולה סביב השיא.
+    const corr = lag => {
+        let sum = 0;
+        for (let index = lag; index < centered.length; index += 1) sum += centered[index] * centered[index - lag];
+        return sum;
+    };
+    const a = corr(best.lag - 1), b = corr(best.lag), c = corr(best.lag + 1);
+    const shift = (a - 2 * b + c) !== 0 ? 0.5 * (a - c) / (a - 2 * b + c) : 0;
+    const period = best.lag + Math.max(-0.5, Math.min(0.5, shift));
+    const bpm = Math.round((rate * 60 / period) * 100) / 100;
+    // הפאזה: ההיסט שבו סכום ההתחלות על הרשת הוא הגבוה ביותר.
+    let bestPhase = 0, bestSum = -Infinity;
+    const steps = Math.max(1, Math.round(period));
+    for (let phase = 0; phase < steps; phase += 1) {
+        let sum = 0;
+        for (let position = phase; position < env.length; position += period) sum += env[Math.round(position)] || 0;
+        if (sum > bestSum) { bestSum = sum; bestPhase = phase; }
+    }
+    return { bpm, offsetMs: Math.round(bestPhase / rate * 1000), confidence: Math.round(best.score * 1000) / 1000 };
 }
 
 // מה מוצג ברגע time: השקופית הנוכחית, ואם רץ מעבר — גם הבאה וההתקדמות שלו.

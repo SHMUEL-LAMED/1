@@ -109,7 +109,8 @@ defineLazyModule(() => import('./manual-tags.js'), ['openManualTagger']);
 // האירוע או על "אלבום PDF" בסרגל הבחירה המרובה.
 defineLazyModule(() => import('./print-album-ui.js'), ['openFolderPrintAlbum', 'openSelectionPrintAlbum']);
 // יוצר הסרטונים מתמונות האלבום (video-maker-ui.js) — נטען רק בלחיצה על "צור סרטון".
-defineLazyModule(() => import('./video-maker-ui.js'), ['openFolderVideoMaker', 'openSelectionVideoMaker']);
+// "הסרטונים שלי" בפרופיל משתמש באותו מודול: הסרטונים שנוצרו בענן מחכים שם.
+defineLazyModule(() => import('./video-maker-ui.js'), ['openFolderVideoMaker', 'openSelectionVideoMaker', 'openMyVideos', 'refreshMyVideosBadge']);
 window.ensurePeopleModule = ensurePeopleModule;
 window.ensureMyUploadsModule = ensureMyUploadsModule;
 
@@ -336,6 +337,10 @@ function setFloatingProfileOpen(shouldOpen, event) {
 // אינם מפעילים toggle פעמיים וגורמים לפאנל להיפתח ולהיסגר מיד.
 window.openFloatingProfile = function(event) {
     setFloatingProfileOpen(true, event);
+    // המונה של "הסרטונים שלי" מתעדכן כשהפרופיל נפתח (טוען את המודול רק לצופה מאושר).
+    if (window.state?.isGoogleUser && window.state?.userApprovalStatus === 'approved') {
+        Promise.resolve(window.refreshMyVideosBadge?.()).catch(() => {});
+    }
 };
 
 window.closeFloatingProfile = function(event) {
