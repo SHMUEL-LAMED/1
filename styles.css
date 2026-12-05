@@ -3483,7 +3483,6 @@ body.gallery-locked #emptyState {
     scroll-padding-inline: var(--gutter);
     scrollbar-width: thin;
   }
-  #folderList .collection-card:not([data-folder-depth="0"]) { display: none; }
   .collection-card {
     flex: none;
     max-inline-size: 72vw;

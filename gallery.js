@@ -1781,9 +1781,8 @@ window._doRenderFolders = function() {
         const count = folderId === 'all'
             ? (folderCounts ? mediaCount : window.state.images.length)
             : folderBadgeCount(folderId, folderCounts);
-        const depth = folder.syncedFromDrive ? Math.max(0, Math.min(12, Number(folder.driveDepth) || 0)) : 0;
-        const nestingStyle = depth ? `style="margin-inline-start:${Math.min(depth * 18, 144)}px"` : '';
-        const branchIcon = depth ? '<span class="text-slate-600 shrink-0" aria-hidden="true">↳</span>' : '';
+        // ברשימה רק תיקיות עליונות (שורשי העץ), ולכן בלי הזחה לפי העומק ב-Drive:
+        // ההזחה צמצמה את מקום השם עד שנשבר אות־אות.
 
         const folderLabel = folderId === 'all' ? 'כל הארכיון' : window.escapeHtml(folder.name);
         const folderMeta = folderId === 'all'
@@ -1797,9 +1796,9 @@ window._doRenderFolders = function() {
         const isNewFolder = folderId === 'all' ? newSince.count > 0 : folderHasNew(folderId, newSince.folderIds);
         const newBadge = isNewFolder ? '<span class="new-since-badge" title="נוספו פריטים מאז הביקור הקודם שלך">חדש</span>' : '';
         folderParts.push(`
-            <article class="folder-row collection-card group ${isActive ? 'is-active' : ''}" ${nestingStyle} data-folder-depth="${depth}" data-folder-id="${folderId}">
+            <article class="folder-row collection-card group ${isActive ? 'is-active' : ''}" data-folder-id="${folderId}">
                 <button type="button" onclick="setActiveFolder('${folderId}')" class="folder-button collection-card-main" ${isActive ? 'aria-current="page"' : ''}>
-                    <span class="collection-card-icon${coverHtml ? ' has-cover' : ''}" aria-hidden="true">${branchIcon}<i data-lucide="${folderIcon}" class="w-5 h-5"></i>${coverHtml}</span>
+                    <span class="collection-card-icon${coverHtml ? ' has-cover' : ''}" aria-hidden="true"><i data-lucide="${folderIcon}" class="w-5 h-5"></i>${coverHtml}</span>
                     <span class="collection-card-content">
                         <strong class="collection-card-title">${folderLabel}</strong>
                         <span class="collection-card-meta">${folderMeta}</span>
