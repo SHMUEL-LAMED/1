@@ -140,3 +140,43 @@ test("סדר התמונות: לפי זמן, מהחדשה, ומעורבב — ק�
     assert.notEqual(shuffled, "abcdef");
     assert.equal(prepareVideoItems([...records].reverse(), { order: "shuffle" }).items.map(item => item.id).join(""), shuffled);
 });
+
+test('קיצור מוזיקה: זיהוי MP3/WAV, דילוג על תגית ID3, וחיתוך לפי אורך הסרטון', async () => {
+    const { musicKind, id3v2Size, mp3TrimLength, planWavTrim, MUSIC_TRIM_MARGIN_SECONDS } = await import('./video-maker.js');
+    const id3 = new Uint8Array([0x49, 0x44, 0x33, 4, 0, 0, 0, 0, 0x02, 0x00]); // ID3, גודל 256
+    assert.equal(musicKind(id3), 'mp3');
+    assert.equal(musicKind(new Uint8Array([0xff, 0xfb, 0x90, 0x00])), 'mp3');
+    assert.equal(musicKind(new Uint8Array([0, 0, 0, 0x20, 0x66, 0x74, 0x79, 0x70]), 'song.m4a', 'audio/mp4'), '');
+    assert.equal(id3v2Size(id3), 10 + 256);
+    // שיר של 300 שניות, סרטון של 58: שומרים (58+2)/300 מהשמע, ואת התגית כולה.
+    assert.equal(mp3TrimLength(266 + 3000, 266, 300, 58), 266 + 600);
+    assert.equal(MUSIC_TRIM_MARGIN_SECONDS, 2);
+    // שיר קצר מהסרטון, או משך לא ידוע — לא חותכים (הענן יחזור על המוזיקה).
+    assert.equal(mp3TrimLength(5000, 0, 30, 58), 5000);
+    assert.equal(mp3TrimLength(5000, 0, 0, 58), 5000);
+
+    const header = new Uint8Array(44);
+    const view = new DataView(header.buffer);
+    header.set([82, 73, 70, 70], 0); header.set([87, 65, 86, 69], 8); header.set([102, 109, 116, 32], 12);
+    view.setUint32(16, 16, true); view.setUint16(20, 1, true); view.setUint16(22, 2, true);
+    view.setUint32(24, 8000, true); view.setUint32(28, 32000, true); view.setUint16(32, 4, true); view.setUint16(34, 16, true);
+    header.set([100, 97, 116, 97], 36); view.setUint32(40, 32000 * 100, true);
+    assert.equal(musicKind(header), 'wav');
+    const plan = planWavTrim(header, 44 + 32000 * 100, 10);
+    assert.equal(plan.dataStart, 44);
+    assert.equal(plan.dataBytes, 32000 * 12);
+    const patched = new DataView(plan.header.buffer);
+    assert.equal(patched.getUint32(40, true), 32000 * 12);
+    assert.equal(patched.getUint32(4, true), 36 + 32000 * 12);
+    assert.equal(view.getUint32(40, true), 32000 * 100, 'הכותרת המקורית לא השתנתה');
+    assert.equal(planWavTrim(header, 44 + 32000 * 5, 10).dataBytes, 32000 * 5);
+    const { mp3LengthTagPatch } = await import('./video-maker.js');
+    const frame = new Uint8Array(300);
+    frame.set([0xff, 0xfb, 0x90, 0x00]);
+    frame.set([73, 110, 102, 111], 36); // Info
+    const patch = mp3LengthTagPatch(frame, 0);
+    assert.equal(patch.length, 40);
+    assert.deepEqual([...patch.subarray(36, 40)], [0, 0, 0, 0]);
+    assert.equal(frame[36], 73, 'המקור לא השתנה');
+    assert.equal(mp3LengthTagPatch(new Uint8Array(300), 0), null);
+});
