@@ -19,7 +19,8 @@ export async function uploadToDrive(button, getFile) {
             body: JSON.stringify({})
         });
         if (!file?.id) throw new Error('לא התקבל אישור שמירה מדרייב.');
-        window.showNotification?.('הקובץ נשמר בהצלחה בדרייב.', true);
+        window.showNotification?.(file.notificationSaved === false ? 'הקובץ נשמר בדרייב, אך שמירת ההתראה נכשלה.' : 'הקובץ נשמר בהצלחה בדרייב. הקישור נמצא בפרופיל.', true);
+        if (typeof document !== 'undefined' && document.getElementById('floatingProfilePanel')?.classList.contains('active')) window.refreshDriveUploadInbox?.();
     } catch (error) {
         if (error.code === 'drive_upload_connect_required') {
             try {
@@ -68,3 +69,50 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined' && window.l
         }, { once: true });
     }
 }
+
+let inboxRequest = 0;
+export async function refreshDriveUploadInbox(cursor = '') {
+    const panel = document.getElementById('driveUploadInbox');
+    if (!panel) return;
+    const uid = window.state?.currentUser?.uid;
+    const sequence = ++inboxRequest;
+    if (!uid || window.state?.userApprovalStatus !== 'approved') { panel.replaceChildren(); panel.hidden = true; return; }
+    if (!cursor) { panel.replaceChildren(); panel.hidden = true; }
+    try {
+        const data = await window.r2Request('/drive/upload/receipts' + (cursor ? '?cursor=' + encodeURIComponent(cursor) : ''));
+        if (sequence !== inboxRequest || window.state?.currentUser?.uid !== uid) return;
+        panel.querySelector('[data-drive-more]')?.remove();
+        for (const receipt of data.receipts || []) {
+            if (!/^[a-zA-Z0-9_-]{1,200}$/.test(String(receipt.id))) continue;
+            const card = document.createElement('div');
+            card.className = 'well';
+            const title = document.createElement('strong');
+            title.textContent = 'הועלה לדרייב: ' + String(receipt.name || 'קובץ');
+            const time = document.createElement('p');
+            time.className = 'field-hint';
+            time.textContent = new Date(receipt.createdAt).toLocaleString('he-IL');
+            const link = document.createElement('a');
+            link.className = 'btn btn-secondary';
+            link.href = 'https://drive.google.com/open?id=' + encodeURIComponent(receipt.id);
+            link.target = '_blank';
+            link.rel = 'noopener noreferrer';
+            link.textContent = 'פתיחת הקובץ בדרייב';
+            card.append(title, time, link);
+            panel.append(card);
+        }
+        if (data.cursor) {
+            const more = document.createElement('button');
+            more.type = 'button';
+            more.className = 'btn btn-secondary';
+            more.dataset.driveMore = '1';
+            more.textContent = 'התראות קודמות';
+            more.onclick = () => refreshDriveUploadInbox(data.cursor);
+            panel.append(more);
+        }
+        panel.hidden = !panel.childElementCount;
+    } catch (error) {
+        // The existing personal inbox must remain functional if this endpoint is unavailable.
+        if (sequence === inboxRequest && !cursor) panel.hidden = true;
+    }
+}
+if (typeof window !== 'undefined') window.refreshDriveUploadInbox = refreshDriveUploadInbox;

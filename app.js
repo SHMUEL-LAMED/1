@@ -340,6 +340,7 @@ window.openFloatingProfile = function(event) {
     // המונה של "הסרטונים שלי" מתעדכן כשהפרופיל נפתח (טוען את המודול רק לצופה מאושר).
     if (window.state?.isGoogleUser && window.state?.userApprovalStatus === 'approved') {
         Promise.resolve(window.refreshMyVideosBadge?.()).catch(() => {});
+        Promise.resolve(window.refreshDriveUploadInbox?.()).catch(() => {});
     }
 };
 

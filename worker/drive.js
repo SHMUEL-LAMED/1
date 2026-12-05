@@ -255,14 +255,14 @@ async function persistentUploadToken(request, env) {
   if (!credential?.refreshToken || !String(credential.scope || "").split(/\s+/).includes(UPLOAD_SCOPE)) {
     throw apiError("יש לחבר את Google Drive פעם אחת.", 401, "drive_upload_connect_required");
   }
-  if (credential.accessToken && Number(credential.expiresAt) > Date.now() + DRIVE_ACCESS_TOKEN_SAFETY_MS) return credential.accessToken;
+  if (credential.accessToken && Number(credential.expiresAt) > Date.now() + DRIVE_ACCESS_TOKEN_SAFETY_MS) return { accessToken: credential.accessToken, uid: actor.uid };
   const { clientId, clientSecret } = requireDriveOAuthConfig(env);
   try {
     const token = await exchangeGoogleToken({ client_id: clientId, client_secret: clientSecret, refresh_token: credential.refreshToken, grant_type: "refresh_token" }, env);
     const updated = { ...credential, accessToken: token.access_token, refreshToken: token.refresh_token || credential.refreshToken, expiresAt: Date.now() + Number(token.expires_in || 3600) * 1000, scope: token.scope || credential.scope };
     if (!String(updated.scope).split(/\s+/).includes(UPLOAD_SCOPE)) throw apiError("הרשאת העלאה חסרה.", 401, "drive_upload_connect_required");
     await writePrivateJson(env, key, updated);
-    return updated.accessToken;
+    return { accessToken: updated.accessToken, uid: actor.uid };
   } catch (error) {
     if (error?.code === "drive_authorization_expired") {
       await env.GALLERY_BUCKET.delete(key);
@@ -278,9 +278,34 @@ export async function disconnectUploadDrive(request, env) {
   return json(request, { success: true, connected: false });
 }
 
+// Each completed upload has its own private receipt, so simultaneous uploads
+// cannot overwrite each other. Newest receipts sort first.
+function driveReceiptPrefix(uid) {
+  return driveCredentialKey(uid).replace("/credentials/", "/upload-receipts/").replace(/\.json$/, "/");
+}
+export async function saveDriveUploadReceipt(env, uid, file) {
+  const id = String(file.id || "");
+  if (!/^[a-zA-Z0-9_-]{1,200}$/.test(id)) throw apiError("Invalid Drive file ID", 502, "drive_receipt_invalid");
+  const createdAt = Date.now();
+  const receipt = { id, name: String(file.name || "קובץ").slice(0, 240), size: Number(file.size), createdAt, url: "https://drive.google.com/open?id=" + encodeURIComponent(id) };
+  const order = String(9999999999999 - createdAt).padStart(13, "0");
+  await writePrivateJson(env, driveReceiptPrefix(uid) + order + "-" + id + ".json", receipt);
+  return receipt;
+}
+export async function listDriveUploadReceipts(request, env, url) {
+  const actor = await requireUser(request, env, ["viewer", "uploader", "admin", "super_admin"]);
+  if (backgroundActors.has(request)) throw apiError("פעולה זו מיועדת למשתמשים.", 403, "drive_scope_denied");
+  const cursor = url.searchParams.get("cursor") || "";
+  const result = await env.GALLERY_BUCKET.list({ prefix: driveReceiptPrefix(actor.uid), limit: 30, ...(cursor && cursor.length < 4096 ? { cursor } : {}) });
+  const receipts = (await Promise.all((result.objects || []).map(object => readPrivateJson(env, object.key)))).filter(Boolean);
+  const response = json(request, { success: true, receipts, cursor: result.truncated ? result.cursor : null });
+  response.headers.set("Cache-Control", "no-store");
+  return response;
+}
+
 /** Transfer exact R2 bytes using a Google resumable upload, bounded memory. */
 export async function uploadOriginalToDrive(request, env, key, name) {
-  const accessToken = await persistentUploadToken(request, env);
+  const { accessToken, uid } = await persistentUploadToken(request, env);
   const head = await env.GALLERY_BUCKET.head(key);
   if (!head || !head.size) throw apiError("Original file missing", 404, "original_missing");
   const type = head.httpMetadata?.contentType || "application/octet-stream";
@@ -312,7 +337,10 @@ export async function uploadOriginalToDrive(request, env, key, name) {
     if (!response.ok || offset + length !== head.size) throw apiError("Drive transfer failed", 502, "drive_upload_failed");
     const file = await response.json();
     if (!file.id || Number(file.size) !== head.size) throw apiError("Drive did not confirm original file size", 502, "drive_size_mismatch");
-    return json(request, { success: true, id: file.id, name: file.name, size: head.size });
+    let receipt = null;
+    try { receipt = await saveDriveUploadReceipt(env, uid, { id: file.id, name: file.name || filename, size: head.size }); }
+    catch (error) { console.error("Drive upload receipt could not be saved", error?.code || "storage_error"); }
+    return json(request, { success: true, id: file.id, name: file.name || filename, size: head.size, receipt, notificationSaved: Boolean(receipt) });
   }
   throw apiError("Drive transfer incomplete", 502, "drive_upload_incomplete");
 }
