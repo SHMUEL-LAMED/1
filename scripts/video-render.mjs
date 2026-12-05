@@ -4,7 +4,7 @@
 // 2. לוקח מהתור את הבקשה הבאה (/video/queue/next) וקורא את רשומות התמונות.
 // 3. פותח דפדפן ללא ממשק ומצייר את הסרטון עם video-maker-ui.js — אותו ציור
 //    בדיוק כמו בדפדפן — פריים אחר פריים (30 לשנייה, בלי פריימים שנופלים).
-// 4. הפריימים (JPEG) זורמים ישר ל-ffmpeg, שמקודד MP4 ‏(H.264, faststart)
+// 4. הפריימים (JPEG) זורמים ישר ל-ffmpeg, שמקודד MP4 ‏(H.264, מקוטע — מתנגן תוך כדי טעינה)
 //    ומוסיף את המוזיקה, אם נשלחה, עם עמעום.
 // 5. מעלה את התוצר בחלקים ומסמן את הבקשה כמוכנה; הצופה מוריד אותה מהגלריה.
 import { chromium } from '@playwright/test';
@@ -18,8 +18,10 @@ import { authenticate } from './background-jobs.mjs';
 const UPLOAD_PART_BYTES = 48 * 1024 * 1024;
 const STATIC_PORT = 8082;
 
-// הסרטון כחלקי טקסט: JSON עם base64 של עד 4MB לכל חלק (כמו VIDEO_PART_BYTES ב-worker/video.js).
-export const TEXT_PART_BYTES = 4 * 1024 * 1024;
+// הסרטון כחלקי טקסט: JSON עם base64 של עד 2MB לכל חלק (כמו VIDEO_STREAM_PART_BYTES ב-worker/video.js).
+export const TEXT_PART_BYTES = 2 * 1024 * 1024;
+// MP4 מקוטע: moov ריק בהתחלה ואחריו קטעים (moof+mdat) — הדפדפן מנגן מהחלק הראשון.
+export const FRAGMENT_FLAGS = '+frag_keyframe+empty_moov+default_base_moof';
 export function videoTextParts(bytes, partBytes = TEXT_PART_BYTES) {
     const parts = [];
     for (let offset = 0, index = 0; offset < bytes.length; offset += partBytes, index++) {
@@ -40,8 +42,35 @@ export function ffmpegArgs({ music, output, duration, fps = 30 }) {
         args.push('-map', '1:a:0', '-af', `afade=t=in:d=1.2,afade=t=out:st=${fadeOut}:d=2.2`, '-c:a', 'aac', '-b:a', '192k');
     }
     args.push('-t', duration.toFixed(3), '-r', String(fps), '-c:v', 'libx264', '-preset', 'medium', '-crf', '19',
-        '-profile:v', 'high', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', output);
+        '-profile:v', 'high', '-pix_fmt', 'yuv420p', '-g', String(fps * 2), '-movflags', FRAGMENT_FLAGS, output);
     return args;
+}
+
+// מחרוזת codecs ל-MediaSource, מתוך הקובץ עצמו: avcC נותן פרופיל ורמה מדויקים.
+// רק לקובץ מקוטע (mvex) — אחרת מחרוזת ריקה, והדפדפן טוען את כל הקובץ לפני הניגון.
+export function streamCodecs(bytes) {
+    const head = Buffer.from(bytes.buffer, bytes.byteOffset, Math.min(bytes.length, 4 * 1024 * 1024));
+    const moof = head.indexOf('moof');
+    const moov = moof > 0 ? head.subarray(0, moof) : head;
+    const avc = moov.indexOf('avcC');
+    if (moov.indexOf('mvex') < 0 || avc < 0 || avc + 8 > moov.length) return '';
+    const hex = value => value.toString(16).padStart(2, '0');
+    const codecs = [`avc1.${hex(moov[avc + 5])}${hex(moov[avc + 6])}${hex(moov[avc + 7])}`];
+    if (moov.indexOf('mp4a') >= 0) codecs.push('mp4a.40.2');
+    return codecs.join(', ');
+}
+
+// סרטון קיים (לא מקוטע) → MP4 מקוטע, בלי קידוד מחדש.
+export function remuxArgs(input, output) {
+    return ['-y', '-hide_banner', '-loglevel', 'error', '-i', input, '-map', '0', '-c', 'copy', '-movflags', FRAGMENT_FLAGS, output];
+}
+
+function runFfmpeg(args) {
+    return new Promise((resolve, reject) => {
+        const child = spawn('ffmpeg', args, { stdio: ['ignore', 'inherit', 'inherit'] });
+        child.on('error', reject);
+        child.on('exit', code => (code === 0 ? resolve() : reject(new Error(`ffmpeg exited with ${code}`))));
+    });
 }
 
 // ffmpeg שמקבל פריימים ב-stdin; write ממתין כשהצינור מלא (כדי לא לצבור זיכרון).
@@ -86,6 +115,14 @@ export async function runVideoRender({ apiOrigin = process.env.GALLERY_API_ORIGI
         return data;
     };
     const post = (pathname, data) => api(pathname, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data ?? {}) });
+    // חלקי הצפייה (base64 ב-JSON) — מוכנים כאן, כדי שה-Worker רק יעביר אותם.
+    const uploadStream = async (id, bytes) => {
+        const parts = videoTextParts(bytes);
+        for (let index = 0; index < parts.length; index++) {
+            await api(`/video/jobs/${id}/upload/stream?part=${index}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: parts[index], timeoutMs: 300000 });
+        }
+        return { parts: parts.length, bytes: bytes.length, codecs: streamCodecs(bytes) };
+    };
 
     let server, browser;
     const workDir = await fs.mkdtemp(path.join(os.tmpdir(), 'video-render-'));
@@ -93,20 +130,23 @@ export async function runVideoRender({ apiOrigin = process.env.GALLERY_API_ORIGI
         for (;;) {
             if (Date.now() - startedAt > budgetMs) { report(JSON.stringify({ stopped: 'budget' })); break; }
             const claim = await post('/video/queue/next');
-            if (!claim.job && claim.textJob) {
-                // סרטון ישן בלי חלקי טקסט: מורידים את ה-MP4, מכינים את החלקים ומעלים — כך הצפייה לא תלויה בהמרה ב-Worker.
-                const { id } = claim.textJob;
+            if (!claim.job && claim.streamJob) {
+                // סרטון ישן בלי חלקי צפייה: מורידים את ה-MP4, ממירים למקוטע (בלי קידוד מחדש) ומעלים חלקים.
+                const { id } = claim.streamJob;
+                const input = path.join(workDir, `${id}-source.mp4`);
+                const output = path.join(workDir, `${id}-stream.mp4`);
                 try {
                     const source = await api(`/video/jobs/${id}/source`, { raw: true, timeoutMs: 600000 });
-                    const bytes = Buffer.from(await source.arrayBuffer());
-                    const textParts = videoTextParts(bytes);
-                    for (let index = 0; index < textParts.length; index++) {
-                        await api(`/video/jobs/${id}/upload/text?part=${index}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: textParts[index], timeoutMs: 300000 });
-                    }
-                    await post(`/video/jobs/${id}/text-done`, { textParts: textParts.length });
-                    report(JSON.stringify({ textJob: id, bytes: bytes.length, textParts: textParts.length }));
+                    await fs.writeFile(input, Buffer.from(await source.arrayBuffer()));
+                    await runFfmpeg(remuxArgs(input, output));
+                    const bytes = await fs.readFile(output);
+                    const stream = await uploadStream(id, bytes);
+                    await post(`/video/jobs/${id}/stream-done`, { stream });
+                    report(JSON.stringify({ streamJob: id, ...stream }));
                 } catch (error) {
-                    report(JSON.stringify({ textJob: id, error: String(error?.message || error) }));
+                    report(JSON.stringify({ streamJob: id, error: String(error?.message || error) }));
+                } finally {
+                    await Promise.all([input, output].map(file => fs.rm(file, { force: true })));
                 }
                 continue;
             }
@@ -211,12 +251,8 @@ export async function runVideoRender({ apiOrigin = process.env.GALLERY_API_ORIGI
                     parts.push(result.part);
                 }
                 await post(`/video/jobs/${job.id}/upload/complete?uploadId=${encodeURIComponent(uploadId)}`, { parts });
-                // חלקי הטקסט להורדה דרך סינון (base64 ב-JSON) — מוכנים כאן, כדי שה-Worker רק יעביר אותם.
-                const textParts = videoTextParts(bytes);
-                for (let index = 0; index < textParts.length; index++) {
-                    await api(`/video/jobs/${job.id}/upload/text?part=${index}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: textParts[index], timeoutMs: 300000 });
-                }
-                await post(`/video/jobs/${job.id}/finish`, { ok: true, durationSeconds: rendered.duration, textParts: textParts.length });
+                const stream = await uploadStream(job.id, bytes);
+                await post(`/video/jobs/${job.id}/finish`, { ok: true, durationSeconds: rendered.duration, stream });
                 report(JSON.stringify({ job: job.id, done: true, bytes: bytes.length }));
                 await Promise.all([mp4Path, musicPath].filter(Boolean).map(file => fs.rm(file, { force: true })));
             } catch (error) {

@@ -30,14 +30,16 @@ test('תהליך הסרטונים מוגבל לתמונות מאושרות ול�
     assert.ok(!videoRendererAllowedPath('GET', '/data/userProfiles/u1'));
     assert.ok(!videoRendererAllowedPath('POST', '/maintenance/backup'));
     assert.ok(!videoRendererAllowedPath('GET', `/video/jobs/${id}/file`));
-    assert.ok(videoRendererAllowedPath('PUT', `/video/jobs/${id}/upload/text`));
+    assert.ok(videoRendererAllowedPath('PUT', `/video/jobs/${id}/upload/stream`));
+    assert.ok(!videoRendererAllowedPath('PUT', `/video/jobs/${id}/upload/text`));
     // תהליך הרקע הרגיל אינו נוגע בתור הסרטונים.
     assert.ok(!backgroundAllowedPath('POST', '/video/queue/next'));
 });
 
-test('ffmpeg: פריימים מ-stdin, MP4 עם faststart, ומוזיקה בלולאה עם עמעום רק כשנשלחה', () => {
+test('ffmpeg: פריימים מ-stdin, MP4 מקוטע (קטע כל 2 שניות), ומוזיקה בלולאה עם עמעום רק כשנשלחה', () => {
     const plain = ffmpegArgs({ output: 'out.mp4', duration: 10 });
-    assert.ok(plain.includes('libx264') && plain.includes('+faststart'));
+    assert.ok(plain.includes('libx264') && plain.includes('+frag_keyframe+empty_moov+default_base_moof'));
+    assert.match(plain.join(' '), /-g 60 /);
     assert.match(plain.join(' '), /-f image2pipe -framerate 30 -c:v mjpeg -i pipe:0/);
     assert.ok(!plain.includes('-stream_loop'));
     const withMusic = ffmpegArgs({ music: 'm', output: 'out.mp4', duration: 10 }).join(' ');
@@ -91,7 +93,7 @@ test('הורדה כטקסט: חלקים מוכנים מהענן עוברים כ�
     const { backgroundActors } = await import('./worker/background.js');
     const id = 'vj_' + 'd'.repeat(24);
     const file = new Uint8Array(VIDEO_PART_BYTES + 1000).map((_, index) => index % 251);
-    const prepared = videoTextParts(file);
+    const prepared = videoTextParts(file, VIDEO_PART_BYTES);
     assert.equal(prepared.length, 2);
     const run = async job => {
         const env = {
@@ -126,16 +128,8 @@ test('הורדה כטקסט: חלקים מוכנים מהענן עוברים כ�
     assert.deepEqual([old.manifest.parts, old.manifest.partBytes, old.first], [9, VIDEO_FALLBACK_PART_BYTES, VIDEO_FALLBACK_PART_BYTES]);
 });
 
-test('סרטון ישן בלי חלקי טקסט: התור מחזיר אותו לענן, הענן מוריד את ה-MP4, מעלה חלקים ומסמן — ומשם ההורדה מחלקים מוכנים', async () => {
-    const { handleVideoRequest, VIDEO_PART_BYTES } = await import('./worker/video.js');
-    const { videoTextParts } = await import('./scripts/video-render.mjs');
-    const { backgroundActors } = await import('./worker/background.js');
-    const id = 'vj_' + 'e'.repeat(24);
-    const file = new Uint8Array(VIDEO_PART_BYTES + 77).map((_, index) => index % 253);
-    const now = Date.now();
-    const store = { [id]: { status: 'done', title: 'אירוע', size: file.length, finishedAt: now, createdAt: now } };
-    const objects = new Map([[`private/video-jobs/${id}/video.mp4`, file]]);
-    const env = {
+function memoryEnv(store, objects) {
+    return {
         SESSION_SIGNING_SECRET: 'test-secret-'.repeat(4),
         GALLERY_DB: {
             prepare: sql => ({
@@ -149,9 +143,23 @@ test('סרטון ישן בלי חלקי טקסט: התור מחזיר אותו �
         GALLERY_BUCKET: {
             head: async key => (objects.has(key) ? { size: objects.get(key).length, etag: 'e1' } : null),
             get: async key => (objects.has(key) ? { size: objects.get(key).length, body: new Blob([objects.get(key)]).stream() } : null),
-            put: async (key, value) => { objects.set(key, new Uint8Array(await new Response(value).arrayBuffer())); }
+            put: async (key, value) => { objects.set(key, new Uint8Array(await new Response(value).arrayBuffer())); },
+            delete: async keys => { for (const key of [].concat(keys)) objects.delete(key); }
         }
     };
+}
+
+test('סרטון ישן בלי חלקי צפייה: התור מחזיר אותו לענן, הענן ממיר ומעלה חלקים מקוטעים, וההורדה מהם', async () => {
+    const { handleVideoRequest, VIDEO_STREAM_PART_BYTES } = await import('./worker/video.js');
+    const { videoTextParts } = await import('./scripts/video-render.mjs');
+    const { backgroundActors } = await import('./worker/background.js');
+    const id = 'vj_' + 'e'.repeat(24);
+    const file = new Uint8Array(VIDEO_STREAM_PART_BYTES + 77).map((_, index) => index % 253);
+    const fragmented = new Uint8Array(file.length + 500).map((_, index) => (index * 3) % 251);
+    const now = Date.now();
+    const store = { [id]: { status: 'done', title: 'אירוע', size: file.length, finishedAt: now, createdAt: now, durationSeconds: 61.5, textParts: 1 } };
+    const objects = new Map([[`private/video-jobs/${id}/video.mp4`, file], [`private/video-jobs/${id}/text/0.json`, new Uint8Array(3)]]);
+    const env = memoryEnv(store, objects);
     const call = async (path, init = {}, actor = { uid: 'renderer' }) => {
         const url = new URL(`https://api.test${path}`);
         const request = new Request(url, init);
@@ -159,25 +167,79 @@ test('סרטון ישן בלי חלקי טקסט: התור מחזיר אותו �
         return handleVideoRequest(request, env, url);
     };
     const claim = await (await call('/video/queue/next', { method: 'POST' })).json();
-    assert.deepEqual(claim.textJob, { id, size: file.length });
-    assert.equal(store[id].textAttempts, 1);
-    const source = new Uint8Array(await (await call(`/video/jobs/${id}/source`)).arrayBuffer());
-    assert.deepEqual(source, file);
-    const parts = videoTextParts(source);
+    assert.deepEqual(claim.streamJob, { id, size: file.length });
+    assert.equal(store[id].streamAttempts, 1);
+    assert.deepEqual(new Uint8Array(await (await call(`/video/jobs/${id}/source`)).arrayBuffer()), file);
+    const parts = videoTextParts(fragmented);
+    assert.equal(parts.length, 2);
     for (let index = 0; index < parts.length; index++) {
-        const response = await call(`/video/jobs/${id}/upload/text?part=${index}`, { method: 'PUT', headers: { 'Content-Type': 'application/json', 'Content-Length': String(parts[index].length) }, body: parts[index] });
+        const response = await call(`/video/jobs/${id}/upload/stream?part=${index}`, { method: 'PUT', headers: { 'Content-Type': 'application/json', 'Content-Length': String(parts[index].length) }, body: parts[index] });
         assert.equal(response.status, 200);
     }
-    await assert.rejects(() => call(`/video/jobs/${id}/text-done`, { method: 'POST', body: JSON.stringify({ textParts: 5 }) }), /תואם/);
-    assert.equal((await call(`/video/jobs/${id}/text-done`, { method: 'POST', body: JSON.stringify({ textParts: parts.length }) })).status, 200);
-    assert.equal(store[id].textParts, 2);
-    const manifest = await (await call(`/video/jobs/${id}/manifest`, {}, { uid: 'u1' })).json();
-    assert.deepEqual([manifest.parts, manifest.partBytes], [2, VIDEO_PART_BYTES]);
+    const stream = { parts: 2, bytes: fragmented.length, codecs: 'avc1.640028, mp4a.40.2' };
+    await assert.rejects(() => call(`/video/jobs/${id}/stream-done`, { method: 'POST', body: JSON.stringify({ stream: { ...stream, parts: 5 } }) }), /תואם/);
+    assert.equal((await call(`/video/jobs/${id}/stream-done`, { method: 'POST', body: JSON.stringify({ stream }) })).status, 200);
+    assert.deepEqual(store[id].stream, stream);
+    assert.equal(store[id].textParts, undefined);
+    assert.ok(!objects.has(`private/video-jobs/${id}/text/0.json`), 'חלקי הטקסט הישנים נמחקו');
+    // הבעלים: manifest עם codecs ומשך, והחלקים מרכיבים בדיוק את הקובץ המקוטע.
+    const owner = { uid: 'u1' };
+    const manifest = await (await call(`/video/jobs/${id}/manifest`, {}, owner)).json();
+    assert.deepEqual([manifest.parts, manifest.partBytes, manifest.bytes, manifest.codecs, manifest.fragmented, manifest.duration], [2, VIDEO_STREAM_PART_BYTES, fragmented.length, stream.codecs, true, 61.5]);
+    const chunks = [];
+    for (let index = 0; index < 2; index++) {
+        const response = await call(`/video/jobs/${id}/part/${index}?a=2`, {}, owner);
+        assert.equal(response.headers.get('Content-Type'), 'application/json; charset=utf-8');
+        chunks.push(Buffer.from((await response.json()).data, 'base64'));
+    }
+    assert.deepEqual(new Uint8Array(Buffer.concat(chunks)), fragmented);
     // אחרי שהוכנו — אין עוד עבודה, ואי אפשר להעלות שוב חלקים לסרטון מוכן.
-    assert.equal((await (await call('/video/queue/next', { method: 'POST' })).json()).textJob, undefined);
-    await assert.rejects(() => call(`/video/jobs/${id}/upload/text?part=0`, { method: 'PUT', body: parts[0] }), /בעיבוד/);
+    assert.equal((await (await call('/video/queue/next', { method: 'POST' })).json()).streamJob, undefined);
+    await assert.rejects(() => call(`/video/jobs/${id}/upload/stream?part=0`, { method: 'PUT', body: parts[0] }), /בעיבוד/);
     await assert.rejects(() => call(`/video/jobs/${id}/source`), /ממתין/);
     assert.ok(videoRendererAllowedPath('GET', `/video/jobs/${id}/source`));
-    assert.ok(videoRendererAllowedPath('POST', `/video/jobs/${id}/text-done`));
+    assert.ok(videoRendererAllowedPath('POST', `/video/jobs/${id}/stream-done`));
     assert.ok(!backgroundAllowedPath('GET', `/video/jobs/${id}/source`));
+});
+
+test('codecs לא תקין נדחה, ו-finish שומר stream רק כשהחלקים הועלו ותואמים לקובץ', async () => {
+    const { handleVideoRequest, streamOf, VIDEO_STREAM_PART_BYTES } = await import('./worker/video.js');
+    const { backgroundActors } = await import('./worker/background.js');
+    assert.equal(streamOf({ stream: { parts: 1, bytes: 10, codecs: '"><script>' } }).codecs, '');
+    assert.equal(streamOf({ stream: { parts: 2, bytes: 10 } }), null);
+    const id = 'vj_' + 'a'.repeat(24);
+    const bytes = new Uint8Array(VIDEO_STREAM_PART_BYTES + 5);
+    const store = { [id]: { status: 'rendering', claimedAt: Date.now(), createdAt: Date.now() } };
+    const objects = new Map([[`private/video-jobs/${id}/video.mp4`, bytes]]);
+    const env = memoryEnv(store, objects);
+    const finish = async stream => {
+        const url = new URL(`https://api.test/video/jobs/${id}/finish`);
+        const request = new Request(url, { method: 'POST', body: JSON.stringify({ ok: true, durationSeconds: 30, stream }) });
+        backgroundActors.set(request, { uid: 'renderer' });
+        await handleVideoRequest(request, env, url);
+    };
+    await finish({ parts: 2, bytes: bytes.length, codecs: 'avc1.640028' });
+    assert.equal(store[id].stream, null, 'בלי חלקים שהועלו');
+    store[id].status = 'rendering';
+    objects.set(`private/video-jobs/${id}/stream/0.json`, new Uint8Array(1));
+    objects.set(`private/video-jobs/${id}/stream/1.json`, new Uint8Array(1));
+    await finish({ parts: 2, bytes: bytes.length, codecs: 'avc1.640028' });
+    assert.deepEqual(store[id].stream, { parts: 2, bytes: bytes.length, codecs: 'avc1.640028' });
+    assert.equal(store[id].status, 'done');
+});
+
+test('streamCodecs: מחרוזת codecs רק ל-MP4 מקוטע, מתוך avcC', async () => {
+    const { streamCodecs } = await import('./scripts/video-render.mjs');
+    const box = (type, payload) => {
+        const out = Buffer.alloc(8 + payload.length);
+        out.writeUInt32BE(out.length, 0);
+        out.write(type, 4, 'latin1');
+        payload.copy(out, 8);
+        return out;
+    };
+    const avcC = box('avcC', Buffer.from([1, 0x64, 0x00, 0x28, 0xff]));
+    const fragmented = Buffer.concat([box('ftyp', Buffer.from('isom')), box('moov', Buffer.concat([box('mvex', Buffer.alloc(4)), avcC, box('mp4a', Buffer.alloc(4))])), box('moof', Buffer.alloc(4))]);
+    assert.equal(streamCodecs(fragmented), 'avc1.640028, mp4a.40.2');
+    const plain = Buffer.concat([box('ftyp', Buffer.from('isom')), box('moov', avcC)]);
+    assert.equal(streamCodecs(plain), '');
 });
