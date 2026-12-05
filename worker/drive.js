@@ -247,7 +247,7 @@ export async function uploadOriginalToDrive(request, env, key, name) {
   const type = head.httpMetadata?.contentType || "application/octet-stream";
   const filename = String(name || head.customMetadata?.originalName || key.split("/").pop()).replace(/[\\/\r\n]/g, "-").slice(0, 240);
   const init = await fetch("https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&fields=id,name,size", {
-    method: "POST", redirect: "error",
+    method: "POST", redirect: "manual",
     headers: { Authorization: "Bearer " + accessToken, "Content-Type": "application/json", "X-Upload-Content-Type": type, "X-Upload-Content-Length": String(head.size) },
     body: JSON.stringify({ name: filename, mimeType: type })
   });
