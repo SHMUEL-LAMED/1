@@ -333,3 +333,83 @@ export function formatDuration(seconds) {
     const rest = String(total % 60).padStart(2, '0');
     return `${minutes}:${rest}`;
 }
+
+// --- קיצור קובץ המוזיקה לאורך הסרטון, לפני ההעלאה ---
+// MP3 ו-WAV נחתכים ישירות בבתים (בלי פענוח), כך שגם קובץ ענק הופך לכמה MB.
+// הענן חותך בדיוק לאורך הסרטון ועושה עמעום; כאן משאירים מרווח קטן.
+export const MUSIC_TRIM_MARGIN_SECONDS = 2;
+export const VIDEO_MAX_MUSIC_BYTES = 50 * 1024 * 1024;
+
+export function musicKind(head, name = '', type = '') {
+    const bytes = head instanceof Uint8Array ? head : new Uint8Array(head || []);
+    const text = (start, length) => String.fromCharCode(...bytes.subarray(start, start + length));
+    if (bytes.length >= 12 && text(0, 4) === 'RIFF' && text(8, 4) === 'WAVE') return 'wav';
+    if (bytes.length >= 3 && text(0, 3) === 'ID3') return 'mp3';
+    if (bytes.length >= 2 && bytes[0] === 0xff && (bytes[1] & 0xe0) === 0xe0 && (bytes[1] & 0x06) !== 0) return 'mp3';
+    if (/audio\/(mpeg|mp3)/i.test(type) || /\.mp3$/i.test(name)) return 'mp3';
+    return '';
+}
+
+// גודל תגית ID3v2 בתחילת MP3 (שם יכולה להיות תמונת אלבום גדולה) — לא נכלל בחישוב היחסי.
+export function id3v2Size(head) {
+    const bytes = head instanceof Uint8Array ? head : new Uint8Array(head || []);
+    if (bytes.length < 10 || String.fromCharCode(bytes[0], bytes[1], bytes[2]) !== 'ID3') return 0;
+    const size = ((bytes[6] & 0x7f) << 21) | ((bytes[7] & 0x7f) << 14) | ((bytes[8] & 0x7f) << 7) | (bytes[9] & 0x7f);
+    return 10 + size + (bytes[5] & 0x10 ? 10 : 0);
+}
+
+// כמה בתים לשמור מ-MP3 כדי לכסות seconds (לפי משך הקובץ). מחזיר את הגודל המלא אם אין צורך לחתוך.
+export function mp3TrimLength(size, audioStart, fileSeconds, seconds) {
+    const total = Math.max(0, Number(size) || 0);
+    const start = Math.min(total, Math.max(0, Number(audioStart) || 0));
+    const length = Number(fileSeconds);
+    const keep = Number(seconds) + MUSIC_TRIM_MARGIN_SECONDS;
+    if (!(length > 0) || !(keep > 0) || keep >= length) return total;
+    return Math.min(total, start + Math.ceil((total - start) * (keep / length)));
+}
+
+// WAV: מוצא את קטע ה-data, וכותרת מעודכנת לאורך החדש. null אם הכותרת לא מוכרת.
+export function planWavTrim(head, totalSize, seconds) {
+    const bytes = head instanceof Uint8Array ? head : new Uint8Array(head || []);
+    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    const text = (start, length) => String.fromCharCode(...bytes.subarray(start, start + length));
+    let byteRate = 0, blockAlign = 0;
+    for (let offset = 12; offset + 8 <= bytes.length;) {
+        const id = text(offset, 4);
+        const chunkSize = view.getUint32(offset + 4, true);
+        if (id === 'fmt ' && offset + 22 <= bytes.length) {
+            byteRate = view.getUint32(offset + 16, true);
+            blockAlign = view.getUint16(offset + 20, true);
+        } else if (id === 'data') {
+            if (!byteRate || !blockAlign) return null;
+            const dataStart = offset + 8;
+            const available = Math.max(0, Math.min(chunkSize || Infinity, Number(totalSize) - dataStart));
+            const wanted = Math.ceil((Number(seconds) + MUSIC_TRIM_MARGIN_SECONDS) * byteRate / blockAlign) * blockAlign;
+            const dataBytes = Math.min(available, wanted);
+            const header = bytes.slice(0, dataStart);
+            const headerView = new DataView(header.buffer);
+            headerView.setUint32(4, dataStart - 8 + dataBytes, true);
+            headerView.setUint32(offset + 4, dataBytes, true);
+            return { header, dataStart, dataBytes };
+        }
+        offset += 8 + chunkSize + (chunkSize % 2);
+    }
+    return null;
+}
+
+// אחרי חיתוך MP3, תגית Xing/Info/VBRI בפריים הראשון עדיין מצהירה על האורך המקורי.
+// מחזיר עותק של תחילת הקובץ (עד סוף התגית) שבו התגית מנוטרלת, או null אם אין תגית.
+export function mp3LengthTagPatch(head, audioStart) {
+    const bytes = head instanceof Uint8Array ? head : new Uint8Array(head || []);
+    const start = Math.max(0, Number(audioStart) || 0);
+    const end = Math.min(bytes.length - 4, start + 200);
+    for (let offset = start; offset <= end; offset += 1) {
+        const tag = String.fromCharCode(bytes[offset], bytes[offset + 1], bytes[offset + 2], bytes[offset + 3]);
+        if (tag === 'Xing' || tag === 'Info' || tag === 'VBRI') {
+            const prefix = bytes.slice(0, offset + 4);
+            prefix.fill(0, offset, offset + 4);
+            return prefix;
+        }
+    }
+    return null;
+}

@@ -16,7 +16,7 @@ import {
     VIDEO_PREFS_KEY, VIDEO_TRANSITIONS, VIDEO_ASPECTS, VIDEO_THEMES, VIDEO_QUALITIES, VIDEO_ORDERS, videoSize, VIDEO_FPS, VIDEO_MAX_ITEMS,
     normalizeVideoOptions, prepareVideoItems, buildTimeline, frameAt, kenBurnsPlan, kenBurnsAt,
     coverRect, easeInOutCubic, easeOutExpo, clamp01, hashSeed, pickRecorderType, videoFileName,
-    formatDuration
+    formatDuration, musicKind, id3v2Size, mp3TrimLength, mp3LengthTagPatch, planWavTrim, VIDEO_MAX_MUSIC_BYTES
 } from './video-maker.js';
 import { drawBrandMark } from './brand-mark.js';
 
@@ -774,8 +774,58 @@ function buildRenderContext(options, preview) {
 
 // --- מוזיקה (קובץ מקומי שהצופה בחר; אינו עולה לשום מקום) ---
 
-async function buildAudio(duration) {
+// משך קובץ שמע מהמטא-דאטה (בלי לפענח את כל הקובץ). 0 אם לא ידוע.
+function audioFileSeconds(file) {
+    return new Promise(resolve => {
+        const audio = document.createElement('audio');
+        const url = URL.createObjectURL(file);
+        let done = false;
+        const finish = value => {
+            if (done) return;
+            done = true;
+            URL.revokeObjectURL(url);
+            audio.removeAttribute('src');
+            resolve(Number.isFinite(value) && value > 0 ? value : 0);
+        };
+        audio.preload = 'metadata';
+        audio.onloadedmetadata = () => finish(audio.duration);
+        audio.onerror = () => finish(0);
+        setTimeout(() => finish(0), 10_000);
+        audio.src = url;
+    });
+}
+
+// קובץ המוזיקה מקוצר לאורך הסרטון (+2 שניות): MP3 ו-WAV נחתכים בבתים, בלי פענוח,
+// כך שגם קובץ ענק עולה כקובץ קטן. פורמט אחר נשלח כמו שהוא. נשמר לפי קובץ ואורך.
+let musicPrepared = null;
+async function preparedMusic(seconds) {
     const file = $('videoMakerMusic')?.files?.[0];
+    if (!file) return null;
+    const key = `${file.name}|${file.size}|${file.lastModified}|${Math.ceil(seconds)}`;
+    if (musicPrepared?.key === key) return musicPrepared.file;
+    const head = new Uint8Array(await file.slice(0, 256 * 1024).arrayBuffer());
+    const kind = musicKind(head, file.name, file.type);
+    let result = file;
+    if (kind === 'wav') {
+        const plan = planWavTrim(head, file.size, seconds);
+        if (plan && plan.dataStart + plan.dataBytes < file.size) {
+            result = new File([plan.header, file.slice(plan.dataStart, plan.dataStart + plan.dataBytes)], file.name, { type: file.type || 'audio/wav' });
+        }
+    } else if (kind === 'mp3') {
+        const audioStart = id3v2Size(head);
+        const length = mp3TrimLength(file.size, audioStart, await audioFileSeconds(file), seconds);
+        if (length < file.size) {
+            const patch = mp3LengthTagPatch(head, audioStart);
+            const parts = patch && patch.length < length ? [patch, file.slice(patch.length, length)] : [file.slice(0, length)];
+            result = new File(parts, file.name, { type: file.type || 'audio/mpeg' });
+        }
+    }
+    musicPrepared = { key, file: result };
+    return result;
+}
+
+async function buildAudio(duration) {
+    const file = await preparedMusic(duration).catch(() => $('videoMakerMusic')?.files?.[0] || null);
     if (!file) return null;
     const AudioContextClass = window.AudioContext || window.webkitAudioContext;
     if (!AudioContextClass) return null;
@@ -1428,8 +1478,17 @@ async function sendCloudVideo() {
             brand,
             imageIds: prepared.items.map(item => item.id)
         }));
-        const music = $('videoMakerMusic')?.files?.[0];
-        if (music) form.append('music', music, music.name);
+        if ($('videoMakerMusic')?.files?.[0]) {
+            const seconds = buildTimeline(prepared.items.length, options).duration;
+            setProgress(`מכין את המוזיקה לאורך הסרטון (${formatDuration(seconds)})…`, 0.5);
+            const music = await preparedMusic(seconds);
+            if (music.size > VIDEO_MAX_MUSIC_BYTES) {
+                window.showNotification('קובץ המוזיקה גדול מ־50MB ואי אפשר לקצר אותו בפורמט הזה. נסה קובץ MP3 או WAV.', false);
+                setProgress('');
+                return;
+            }
+            form.append('music', music, music.name);
+        }
         const payload = await window.r2Request('/video/jobs', { method: 'POST', body: form, timeoutMs: 120_000 });
         setProgress('');
         const skipped = Number(payload?.skipped) || 0;
@@ -1542,6 +1601,7 @@ function resetVideoMaker() {
     brandSettings = null;
     const music = $('videoMakerMusic');
     if (music) music.value = '';
+    musicPrepared = null;
     const canvas = $('videoMakerCanvas');
     canvas?.getContext('2d')?.clearRect(0, 0, canvas.width, canvas.height);
     const modal = $('videoMakerModal');

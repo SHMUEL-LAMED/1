@@ -209,3 +209,47 @@ test('סרטון מקוטע מתנגן בחלון כבר בזמן הטעינה, 
     await download.click();
     expect(Buffer.compare(readFileSync(await (await downloadPromise).path()), bytes)).toBe(0);
 });
+
+// MP3 סינתטי של seconds שניות: תגית ID3 ופריימים שקטים (MPEG-1 Layer III, ‏128kbps, ‏44.1kHz, מונו).
+function silentMp3(seconds) {
+    const id3 = Buffer.alloc(10 + 1000);
+    id3.write('ID3', 0, 'latin1');
+    id3[3] = 4;
+    id3[8] = 0x07; id3[9] = 0x68; // 1000 בתים (syncsafe)
+    const frame = Buffer.alloc(417);
+    frame.set([0xff, 0xfb, 0x90, 0xc4]);
+    const frames = Math.ceil(seconds * 44100 / 1152);
+    return Buffer.concat([id3, ...Array.from({ length: frames }, () => frame)]);
+}
+
+test('מוזיקה ארוכה וגדולה נחתכת בדפדפן לאורך הסרטון לפני השליחה', async ({ page, worker }) => {
+    test.setTimeout(60_000);
+    worker.seedFolders(EVENT_FOLDERS).seedImages([imageRecord(1, { folderId: '2' }), imageRecord(2, { folderId: '2' })]);
+    await seedSession(page, { worker });
+    await page.goto('/');
+    await expect(page.locator('#photosGrid .gallery-card')).toHaveCount(2);
+    await page.evaluate(() => { window.state.selectedMediaIds = new Set(['img_e2e_1', 'img_e2e_2']); window.openSelectionVideoMaker(); });
+    const dialog = page.getByRole('dialog', { name: 'יצירת סרטון מהאלבום' });
+    await dialog.getByLabel('זמן לכל תמונה').selectOption('2');
+    await dialog.getByLabel('שקופיות פתיחה וסיום').uncheck();
+    const song = silentMp3(300);
+    await dialog.locator('#videoMakerMusic').setInputFiles({ name: 'שיר ארוך.mp3', mimeType: 'audio/mpeg', buffer: song });
+    let music = null;
+    await page.route('**/video/jobs', async route => {
+        if (route.request().method() === 'POST') {
+            const boundary = /boundary=(.+)$/.exec(route.request().headers()['content-type'])[1];
+            const body = route.request().postDataBuffer();
+            const start = body.indexOf('\r\n\r\n', body.indexOf('name="music"')) + 4;
+            music = body.subarray(start, body.indexOf(`\r\n--${boundary}`, start));
+            return route.fulfill({ json: { success: true, skipped: 0, job: { id: 'vj_' + '2'.repeat(24), status: 'queued', title: 'בחירה', itemCount: 2, progress: 0 } } });
+        }
+        return route.fulfill({ json: { success: true, jobs: [] } });
+    });
+    await dialog.getByRole('button', { name: 'צור סרטון בענן' }).click();
+    await expect(dialog.locator('#videoMakerCloudList')).toContainText('ממתין בתור');
+    expect(music).not.toBeNull();
+    // הסרטון כמה שניות; נשלחו התגית ותחילת השיר בלבד — פחות מ-5% מהקובץ, והבתים זהים למקור.
+    expect(music.length).toBeLessThan(song.length * 0.05);
+    expect(music.length).toBeGreaterThan(1010 + 417 * 20);
+    expect(Buffer.compare(music, song.subarray(0, music.length))).toBe(0);
+});

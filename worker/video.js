@@ -14,7 +14,8 @@ import { backgroundActors } from "./background.js";
 
 export const VIDEO_JOBS_COLLECTION = "videoJobs";
 export const VIDEO_JOB_MAX_ITEMS = 120;
-export const VIDEO_JOB_MAX_MUSIC_BYTES = 20 * 1024 * 1024;
+// הדפדפן מקצר MP3/WAV לאורך הסרטון לפני השליחה; פורמט אחר עד 50MB (הטופס נקרא לזיכרון ה-Worker, שמוגבל ל-128MB).
+export const VIDEO_JOB_MAX_MUSIC_BYTES = 50 * 1024 * 1024;
 export const VIDEO_JOB_KEEP_MS = 7 * 86400000;
 export const VIDEO_JOB_STALE_MS = 45 * 60000;
 export const VIDEO_JOB_MAX_ACTIVE_PER_USER = 2;
@@ -165,7 +166,7 @@ async function createVideoJob(request, env, ctx) {
   const music = form.get("music");
   let hasMusic = false;
   if (music && typeof music === "object" && music.size) {
-    if (music.size > VIDEO_JOB_MAX_MUSIC_BYTES) throw apiError("קובץ המוזיקה גדול מ־20MB.", 413, "video_music_too_large");
+    if (music.size > VIDEO_JOB_MAX_MUSIC_BYTES) throw apiError("קובץ המוזיקה גדול מ־50MB.", 413, "video_music_too_large");
     if (!/^audio\//.test(String(music.type || ""))) throw apiError("קובץ המוזיקה אינו קובץ שמע.", 400, "video_music_invalid");
     await env.GALLERY_BUCKET.put(`${VIDEO_PREFIX}${id}/music`, music.stream(), { httpMetadata: { contentType: music.type } });
     hasMusic = true;
