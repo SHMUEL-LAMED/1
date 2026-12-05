@@ -39,6 +39,7 @@ import {
   disconnectDrive,
   finishDriveOAuth,
   getDriveAccessToken,
+  uploadGalleryOriginalToDrive,
   startDriveOAuth
 } from "./worker/drive.js";
 import {
@@ -323,6 +324,10 @@ export default {
       }
       if (request.method === "POST" && url.pathname === "/drive/oauth/start") {
         return await startDriveOAuth(request, env);
+      }
+      if (request.method === "POST" && url.pathname.startsWith("/drive/media/")) {
+        await ensureDatabaseSchema(env);
+        return await uploadGalleryOriginalToDrive(request, env, decodeURIComponent(url.pathname.slice("/drive/media/".length)));
       }
       if (request.method === "POST" && url.pathname === "/drive/token") {
         return await getDriveAccessToken(request, env);

@@ -1,4 +1,5 @@
 // חיבור Google Drive: OAuth ואסימוני גישה.
+import { readMediaRecordForProbe, safeImageId, validateObjectKey } from "./media.js";
 import {
   requireUser
 } from "./auth.js";
@@ -236,3 +237,54 @@ export {
   getDriveAccessToken,
   disconnectDrive
 };
+
+/** Transfer exact R2 bytes using a Google resumable upload, bounded memory. */
+export async function uploadOriginalToDrive(request, env, key, name) {
+  const { accessToken } = await request.json().catch(() => ({}));
+  if (typeof accessToken !== "string" || !accessToken || accessToken.length > 4096) throw apiError("Missing Drive authorization", 401, "drive_token_missing");
+  const head = await env.GALLERY_BUCKET.head(key);
+  if (!head || !head.size) throw apiError("Original file missing", 404, "original_missing");
+  const type = head.httpMetadata?.contentType || "application/octet-stream";
+  const filename = String(name || head.customMetadata?.originalName || key.split("/").pop()).replace(/[\\/\r\n]/g, "-").slice(0, 240);
+  const init = await fetch("https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&fields=id,name,size", {
+    method: "POST", redirect: "error",
+    headers: { Authorization: "Bearer " + accessToken, "Content-Type": "application/json", "X-Upload-Content-Type": type, "X-Upload-Content-Length": String(head.size) },
+    body: JSON.stringify({ name: filename, mimeType: type })
+  });
+  if (!init.ok) throw apiError("Drive authorization or upload initialization failed", 502, "drive_init_failed");
+  const location = init.headers.get("Location");
+  if (!location || new URL(location).origin !== "https://www.googleapis.com") throw apiError("Invalid Drive upload session", 502, "drive_session_invalid");
+  const chunkSize = 8 * 1024 * 1024;
+  for (let offset = 0; offset < head.size;) {
+    const length = Math.min(chunkSize, head.size - offset);
+    const object = await env.GALLERY_BUCKET.get(key, { range: { offset, length }, onlyIf: { etagMatches: head.etag } });
+    if (!object?.body) throw apiError("Original file changed during upload", 409, "original_changed");
+    const bytes = await object.arrayBuffer();
+    if (bytes.byteLength !== length) throw apiError("Incomplete original file", 502, "original_incomplete");
+    const response = await fetch(location, { method: "PUT", redirect: "manual", headers: {
+      "Content-Type": type, "Content-Range": `bytes ${offset}-${offset + length - 1}/${head.size}`
+    }, body: bytes });
+    if (response.status === 308) {
+      const acknowledged = /^bytes=0-(\d+)$/.exec(response.headers.get("Range") || "");
+      if (!acknowledged || Number(acknowledged[1]) !== offset + length - 1 || offset + length >= head.size) throw apiError("Drive did not acknowledge the complete chunk", 502, "drive_chunk_failed");
+      offset += length;
+      continue;
+    }
+    if (!response.ok || offset + length !== head.size) throw apiError("Drive transfer failed", 502, "drive_upload_failed");
+    const file = await response.json();
+    if (!file.id || Number(file.size) !== head.size) throw apiError("Drive did not confirm original file size", 502, "drive_size_mismatch");
+    return json(request, { success: true, id: file.id, name: file.name, size: head.size });
+  }
+  throw apiError("Drive transfer incomplete", 502, "drive_upload_incomplete");
+}
+export async function uploadGalleryOriginalToDrive(request, env, id) {
+  const actor = await requireUser(request, env, ["viewer", "uploader", "admin", "super_admin"]);
+  const record = await readMediaRecordForProbe(env, safeImageId(id));
+  const key = String(record?.r2Key || "");
+  if (!/^(approved|pending)\//.test(key)) throw apiError("Original file not found in gallery storage", 404, "original_missing");
+  validateObjectKey(key);
+  if (key.startsWith("pending/") && key.split("/")[1] !== actor.uid && !["admin", "super_admin"].includes(actor.role)) throw apiError("Permission denied", 403, "permission_denied");
+  const head = await env.GALLERY_BUCKET.head(key);
+  if (!head || head.customMetadata?.context === "chat") throw apiError("Original file unavailable", 404, "original_missing");
+  return uploadOriginalToDrive(request, env, key, head.customMetadata?.originalName || head.customMetadata?.originalname || record.originalName || key.split("/").pop());
+}

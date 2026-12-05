@@ -7,6 +7,7 @@
 //
 // פרטיות: בקשה ותוצר שייכים למי ששלח אותם בלבד (owner_uid). רק תמונות מאושרות
 // נכנסות לסרטון — המזהים נבדקים מול האוסף images ביצירה.
+import { uploadOriginalToDrive } from "./drive.js";
 import { requireUser, signSessionPayload } from "./auth.js";
 import { readGalleryDocumentRow, safeImageId } from "./media.js";
 import { apiError, constantTimeHexEqual, consumeRateLimit, corsHeaders, json, parseDocumentData } from "./util.js";
@@ -533,6 +534,11 @@ export async function handleVideoRequest(request, env, url, ctx) {
   const rest = match[2] || "";
   if (!rest && method === "GET") return readVideoJob(request, env, id);
   if (!rest && method === "DELETE") return removeVideoJob(request, env, id);
+  if (rest === "/drive" && method === "POST") {
+    const { job } = await ownedJob(request, env, id);
+    if (job.status !== "done") throw apiError("Video not ready", 409, "video_job_not_ready");
+    return uploadOriginalToDrive(request, env, `${VIDEO_PREFIX}${id}/video.mp4`, downloadFileName(job.title));
+  }
   if (rest === "/manifest" && method === "GET") return videoManifest(request, env, id);
   const partMatch = /^\/part\/(\d{1,4})$/.exec(rest);
   if (partMatch && method === "GET") return videoPart(request, env, id, Number(partMatch[1]));

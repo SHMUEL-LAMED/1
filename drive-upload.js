@@ -25,23 +25,16 @@ export async function uploadToDrive(button, getFile) {
     try {
         status('מתחבר לדרייב…');
         const token = await authorize();
-        status('מכין קובץ…');
-        const { blob, name } = await getFile();
-        if (!(blob instanceof Blob) || !blob.size) throw new Error('הקובץ ריק או לא זמין.');
-        const type = blob.type || 'application/octet-stream';
-        const init = await fetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&fields=id,name', {
-            method: 'POST',
-            headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json', 'X-Upload-Content-Type': type, 'X-Upload-Content-Length': String(blob.size) },
-            body: JSON.stringify({ name, mimeType: type })
+        status('מעלה את הקובץ המקורי מהשרת…');
+        const source = await getFile();
+        const path = source.jobId
+            ? '/video/jobs/' + encodeURIComponent(source.jobId) + '/drive'
+            : '/drive/media/' + encodeURIComponent(source.imageId);
+        const file = await window.r2Request(path, {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ accessToken: token })
         });
-        if (!init.ok) throw new Error('פתיחת העלאה נכשלה (' + init.status + ').');
-        const url = init.headers.get('Location');
-        if (!url) throw new Error('לא התקבלה כתובת העלאה מגוגל.');
-        status('מעלה לדרייב…');
-        const result = await fetch(url, { method: 'PUT', headers: { 'Content-Type': type }, body: blob });
-        if (!result.ok) throw new Error('העלאה לדרייב נכשלה (' + result.status + ').');
-        const file = await result.json();
-        if (!file.id) throw new Error('לא התקבל אישור שמירה מדרייב.');
+        if (!file?.id) throw new Error('לא התקבל אישור שמירה מדרייב.');
         window.showNotification?.('הקובץ נשמר בהצלחה בדרייב.', true);
     } catch (error) {
         window.showNotification?.(error.message || 'ההעלאה לדרייב נכשלה.', false);

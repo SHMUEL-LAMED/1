@@ -468,9 +468,8 @@ async function downloadGalleryMedia(item, fallbackName = 'תמונה', options =
     saveBlobAs(blob, galleryDownloadName(item, blob, fallbackName));
 }
 
-async function driveGalleryFile(item) {
-    const blob = await prepareGalleryDownload(await editedDownloadBlob(await fetchGalleryMediaBlob(item), item), item);
-    return { blob, name: galleryDownloadName(item, blob) };
+function driveGalleryFile(item) {
+    return { imageId: item.id };
 }
 window.uploadGalleryToDrive = function(button, id) {
     const item = window.state.images.find(item => window.safeRecordId(item.id) === id);

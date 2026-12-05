@@ -1277,20 +1277,20 @@ async function play({ record }) {
     session.raf = requestAnimationFrame(tick);
 }
 
-function showResult(blob, type, title = pendingAlbum?.title) {
+function showResult(blob, type, title = pendingAlbum?.title, jobId = null) {
     clearResult();
     resultUrl = URL.createObjectURL(blob);
     const video = $('videoMakerResult');
     if (video) video.src = resultUrl;
     $('videoMakerResultBox')?.removeAttribute('hidden');
-    attachResultFile(blob, type, title);
+    attachResultFile(blob, type, title, jobId);
     setProgress('');
     window.showNotification('הסרטון מוכן! אפשר לצפות בו, להוריד או לשתף.', true);
     window.scheduleIconRefresh?.();
 }
 
 // כפתורי ההורדה והשיתוף של התוצאה — לקובץ שכבר כולו בזיכרון.
-function attachResultFile(blob, type, title) {
+function attachResultFile(blob, type, title, jobId = null) {
     if (!resultUrl) resultUrl = URL.createObjectURL(blob);
     const sizeMb = (blob.size / 1024 / 1024).toFixed(1);
     const meta = $('videoMakerResultMeta');
@@ -1309,8 +1309,8 @@ function attachResultFile(blob, type, title) {
         };
     }
     $('videoMakerDriveUpload')?.remove();
-    if (download) {
-        const drive = driveUploadButton(async () => ({ blob, name: videoFileName(title, type) }));
+    if (download && jobId) {
+        const drive = driveUploadButton(() => ({ jobId }));
         drive.id = 'videoMakerDriveUpload';
         download.after(drive);
     }
@@ -1698,7 +1698,7 @@ async function downloadCloudVideo(job, button) {
     let streaming = null;
     try {
         if (cloudBlobCache?.jobId === job.id) {
-            showResult(cloudBlobCache.blob, 'video/mp4', job.title);
+            showResult(cloudBlobCache.blob, 'video/mp4', job.title, job.id);
             revealCloudResult(true);
             return;
         }
@@ -1733,12 +1733,12 @@ async function downloadCloudVideo(job, button) {
         cloudBlobCache = { jobId: job.id, blob };
         if (cloudLoad !== load) return;
         if (streaming && await streaming.finish(total)) {
-            attachResultFile(blob, 'video/mp4', job.title);
+            attachResultFile(blob, 'video/mp4', job.title, job.id);
             window.showNotification('הסרטון נטען במלואו. אפשר גם להוריד או לשתף.', true);
             return;
         }
         const at = streaming && video ? video.currentTime : resumeAt;
-        showResult(blob, 'video/mp4', job.title);
+        showResult(blob, 'video/mp4', job.title, job.id);
         if (at && video) video.currentTime = at;
         revealCloudResult(true);
     } catch (error) {
@@ -1800,16 +1800,7 @@ function renderCloudJobs() {
             download.className = 'btn btn-primary';
             download.textContent = 'הצג';
             download.onclick = () => downloadCloudVideo(job, download);
-            row.append(download, driveUploadButton(async () => {
-                if (!approvedViewerUid()) throw new Error('יש להתחבר לחשבון מאושר.');
-                const manifest = await window.r2Request(`/video/jobs/${encodeURIComponent(job.id)}/manifest`);
-                const total = Number(manifest?.parts);
-                if (!Number.isInteger(total) || total < 1 || total > 2000) throw new Error('הסרטון אינו זמין.');
-                const parts = await loadCloudVideoParts(job, manifest, { signal: new AbortController().signal });
-                const blob = new Blob(parts, { type: 'video/mp4' });
-                if (Number(manifest.bytes) && blob.size !== Number(manifest.bytes)) throw new Error('הסרטון נטען באופן חלקי.');
-                return { blob, name: videoFileName(job.title, 'video/mp4') };
-            }));
+            row.append(download, driveUploadButton(() => ({ jobId: job.id })));
         }
         if (job.status !== 'rendering') {
             const remove = document.createElement('button');
