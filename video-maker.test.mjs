@@ -180,3 +180,51 @@ test('קיצור מוזיקה: זיהוי MP3/WAV, דילוג על תגית ID3,
     assert.equal(frame[36], 73, 'המקור לא השתנה');
     assert.equal(mp3LengthTagPatch(new Uint8Array(300), 0), null);
 });
+
+test("קולאז': אחרי ארבע בודדות — שלוש יחד, רק כשנשארו מספיק", async () => {
+    const { photoSlidePlan, COLLAGE_EVERY, COLLAGE_SIZE } = await import("./video-maker.js");
+    const plan = photoSlidePlan(12, true);
+    assert.deepEqual(plan.map(entry => entry.kind), ["photo", "photo", "photo", "photo", "collage", "photo", "photo", "photo", "photo", "photo"]);
+    const covered = plan.flatMap(entry => entry.kind === "collage" ? entry.items : [entry.item]);
+    assert.deepEqual(covered, Array.from({ length: 12 }, (_, i) => i));
+    assert.equal(plan.find(entry => entry.kind === "collage").items.length, COLLAGE_SIZE);
+    assert.ok(photoSlidePlan(COLLAGE_EVERY + 2, true).every(entry => entry.kind === "photo"));
+    assert.ok(photoSlidePlan(12, false).every(entry => entry.kind === "photo"));
+});
+
+test("סנכרון לקצב: כל מעבר מתחיל על פעמה, ובלי קצב — כמו קודם", async () => {
+    const { beatUnit } = await import("./video-maker.js");
+    const options = { bpm: 128, beatSync: true, beatOffset: 250, slideSeconds: 4 };
+    const timeline = buildTimeline(10, options, 3);
+    const unit = beatUnit(60 / 128);
+    for (const slide of timeline.slides.slice(1)) {
+        const beats = (slide.start - 0.25) / unit;
+        assert.ok(Math.abs(beats - Math.round(beats)) < 1e-6, `slide ${slide.index} at ${slide.start}`);
+        assert.ok(slide.start - timeline.slides[slide.index - 1].start >= 1.5 - 1e-9);
+    }
+    const off = buildTimeline(10, { ...options, beatSync: false }, 3);
+    assert.equal(off.beat, 0);
+    assert.deepEqual(buildTimeline(3, { bpm: 30, slideSeconds: 4 }, 1).options.bpm, 0);
+});
+
+test("זיהוי הקצב: מוצא 128 BPM במקצב סינתטי", async () => {
+    const { onsetEnvelope, estimateTempo, beatPulse } = await import("./video-maker.js");
+    const rate = 22050, seconds = 20, data = new Float32Array(rate * seconds);
+    for (let at = 0.3; at < seconds; at += 60 / 128) {
+        const start = Math.round(at * rate);
+        for (let k = 0; k < 600; k += 1) data[start + k] = Math.sin(k / 3) * Math.exp(-k / 150);
+    }
+    const { envelope, rate: envRate } = onsetEnvelope(data, rate, 256);
+    const tempo = estimateTempo(envelope, envRate);
+    assert.ok(Math.abs(tempo.bpm - 128) < 1.5, String(tempo.bpm));
+    assert.equal(estimateTempo(new Float32Array(10), envRate), null);
+    assert.equal(beatPulse(1, 0), 0);
+    assert.ok(beatPulse(0.5, 0.5, 0) > 0.99);
+});
+
+test("מראה ומעברים חדשים: נשמרים באפשרויות, ולא מוכר — חוזר לברירת המחדל", () => {
+    assert.equal(normalizeVideoOptions({ look: "noir" }).look, "noir");
+    assert.equal(normalizeVideoOptions({ look: "x" }).look, DEFAULT_VIDEO_OPTIONS.look);
+    for (const id of ["lightleak", "spin", "diamond", "glide"]) assert.ok(TRANSITION_IDS.includes(id));
+    assert.equal(normalizeVideoOptions({ theme: "stone" }).theme, "stone");
+});

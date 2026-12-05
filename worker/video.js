@@ -16,12 +16,13 @@ export const VIDEO_JOBS_COLLECTION = "videoJobs";
 export const VIDEO_JOB_MAX_ITEMS = 120;
 // הדפדפן מקצר MP3/WAV לאורך הסרטון לפני השליחה; פורמט אחר עד 50MB (הטופס נקרא לזיכרון ה-Worker, שמוגבל ל-128MB).
 export const VIDEO_JOB_MAX_MUSIC_BYTES = 50 * 1024 * 1024;
-export const VIDEO_JOB_KEEP_MS = 7 * 86400000;
+// סרטון מוכן מחכה בפרופיל ("הסרטונים שלי") 30 יום.
+export const VIDEO_JOB_KEEP_MS = 30 * 86400000;
 export const VIDEO_JOB_STALE_MS = 45 * 60000;
 export const VIDEO_JOB_MAX_ACTIVE_PER_USER = 2;
 export const VIDEO_JOB_MAX_QUEUE = 30;
 const VIDEO_PREFIX = "private/video-jobs/";
-const OPTION_KEYS = ["transition", "aspect", "theme", "slideSeconds", "kenBurns", "titleCard", "captions", "logo", "quality", "order"];
+const OPTION_KEYS = ["transition", "aspect", "theme", "slideSeconds", "kenBurns", "titleCard", "captions", "logo", "quality", "order", "look", "collage", "beatSync", "bpm", "beatOffset"];
 
 const cleanText = (value, max) => String(value || "").replace(/[\u0000-\u001f\u007f]/g, " ").trim().slice(0, max);
 
@@ -176,6 +177,7 @@ async function createVideoJob(request, env, ctx) {
     status: "queued",
     title: cleanText(payload.title, 120) || "סרטון",
     subtitle: cleanText(payload.subtitle, 120),
+    outro: cleanText(payload.outro, 80),
     options: sanitizeVideoJobOptions(payload.options),
     brand: sanitizeVideoBrand(payload.brand),
     imageIds,
@@ -192,7 +194,7 @@ async function createVideoJob(request, env, ctx) {
 
 async function listVideoJobs(request, env) {
   const actor = await requireUser(request, env);
-  const rows = await listJobRows(env, actor.uid, 10);
+  const rows = await listJobRows(env, actor.uid, 30);
   return json(request, { success: true, jobs: rows.map(row => publicVideoJob(row.id, row.job)) });
 }
 
@@ -401,7 +403,7 @@ async function claimNextVideoJob(request, env) {
     "UPDATE gallery_documents SET data_json = ?, updated_at = ? WHERE collection_name = ? AND document_id = ? AND json_extract(data_json, '$.status') = 'queued'"
   ).bind(JSON.stringify(claimed), now, VIDEO_JOBS_COLLECTION, next.id).run();
   if (!result?.meta?.changes) return json(request, { success: true, job: null, retry: true });
-  return json(request, { success: true, job: { id: next.id, title: claimed.title, subtitle: claimed.subtitle, options: claimed.options, brand: claimed.brand || {}, imageIds: claimed.imageIds, hasMusic: Boolean(claimed.hasMusic) } });
+  return json(request, { success: true, job: { id: next.id, title: claimed.title, subtitle: claimed.subtitle, outro: claimed.outro || "", options: claimed.options, brand: claimed.brand || {}, imageIds: claimed.imageIds, hasMusic: Boolean(claimed.hasMusic) } });
 }
 
 // סרטון מוכן שחסרים לו חלקי צפייה: הענן קורא את ה-MP4, ממיר ומעלה את החלקים.

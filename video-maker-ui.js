@@ -14,7 +14,8 @@ import { driveUploadButton } from './drive-upload.js';
 // החלפת חשבון (resetVideoMaker מ-session-auth.js) עוצרות הכול ומוחקות את
 // הסרטון מהדף.
 import {
-    VIDEO_PREFS_KEY, VIDEO_TRANSITIONS, VIDEO_ASPECTS, VIDEO_THEMES, VIDEO_QUALITIES, VIDEO_ORDERS, videoSize, VIDEO_FPS, VIDEO_MAX_ITEMS,
+    VIDEO_PREFS_KEY, VIDEO_TRANSITIONS, VIDEO_ASPECTS, VIDEO_THEMES, VIDEO_QUALITIES, VIDEO_ORDERS, VIDEO_LOOKS, LOOK_STYLES, videoSize, VIDEO_FPS, VIDEO_MAX_ITEMS,
+    beatPulse, onsetEnvelope, estimateTempo, seededRandom,
     normalizeVideoOptions, prepareVideoItems, buildTimeline, frameAt, kenBurnsPlan, kenBurnsAt,
     coverRect, easeInOutCubic, easeOutExpo, clamp01, hashSeed, pickRecorderType, videoFileName,
     formatDuration, musicKind, id3v2Size, mp3TrimLength, mp3LengthTagPatch, planWavTrim, VIDEO_MAX_MUSIC_BYTES
@@ -34,6 +35,10 @@ let resultUrl = '';
 // כתובת ה-MediaSource כשסרטון מהענן מתנגן תוך כדי טעינה.
 let resultStreamUrl = '';
 let brandSettings = null;
+// הקצב שזוהה בקובץ המוזיקה שנבחר: { bpm, offsetMs, key } או null.
+let musicTempo = null;
+// מצב "הסרטונים שלי" (מהפרופיל): החלון מציג רק את הספרייה, בלי יצירה.
+let libraryMode = false;
 
 // --- עזרים ---
 
@@ -71,8 +76,24 @@ function readForm() {
         captions: data.has('captions'),
         logo: data.has('logo'),
         quality: data.get('quality'),
-        order: data.get('order')
+        order: data.get('order'),
+        look: data.get('look'),
+        collage: data.has('collage'),
+        beatSync: data.has('beatSync'),
+        bpm: musicTempo?.bpm || 0,
+        beatOffset: musicTempo?.offsetMs || 0
     });
+}
+
+// הטקסטים של הפתיחה והסיום, כפי שהצופה כתב (או ברירת המחדל מהאירוע).
+const DEFAULT_OUTRO = 'תודה שצפיתם';
+function readTexts() {
+    const value = id => String($(id)?.value ?? '').replace(/\s+/g, ' ').trim();
+    return {
+        title: (value('videoMakerTitleText') || pendingAlbum?.title || 'סרטון').slice(0, 120),
+        subtitle: ($('videoMakerSubtitleText') ? value('videoMakerSubtitleText') : (pendingAlbum?.subtitle || '')).slice(0, 120),
+        outro: (value('videoMakerOutroText') || pendingAlbum?.outro || DEFAULT_OUTRO).slice(0, 80)
+    };
 }
 
 function fillForm(options) {
@@ -90,7 +111,7 @@ function fillForm(options) {
     if (theme && !theme.options.length) {
         for (const [id, item] of Object.entries(VIDEO_THEMES)) theme.add(new Option(item.label, id));
     }
-    for (const [name, list] of [['quality', VIDEO_QUALITIES], ['order', VIDEO_ORDERS]]) {
+    for (const [name, list] of [['quality', VIDEO_QUALITIES], ['order', VIDEO_ORDERS], ['look', VIDEO_LOOKS]]) {
         const select = form.elements[name];
         if (select && !select.options.length) {
             for (const [id, item] of Object.entries(list)) select.add(new Option(item.label, id));
@@ -101,7 +122,7 @@ function fillForm(options) {
     if (aspect) aspect.value = options.aspect;
     if (theme) theme.value = options.theme;
     if (form.elements.slideSeconds) form.elements.slideSeconds.value = String(options.slideSeconds);
-    for (const key of ['kenBurns', 'titleCard', 'captions', 'logo']) {
+    for (const key of ['kenBurns', 'titleCard', 'captions', 'logo', 'collage', 'beatSync']) {
         if (form.elements[key]) form.elements[key].checked = options[key];
     }
 }
@@ -135,7 +156,8 @@ function updateSummary() {
     const count = assets?.items?.length || Number(pendingAlbum.expected) || 0;
     const timeline = buildTimeline(count, options, 1);
     const countText = count === 1 ? 'תמונה אחת' : `${count} תמונות`;
-    summary.textContent = `${pendingAlbum.title} · ${countText} · כ־${formatDuration(timeline.duration)} דקות`;
+    const tempo = options.beatSync && options.bpm ? ` · מסונכרן לקצב ${Math.round(options.bpm)} BPM` : '';
+    summary.textContent = `${readTexts().title} · ${countText} · כ־${formatDuration(timeline.duration)} דקות${tempo}`;
 }
 
 function clearResult() {
@@ -525,6 +547,75 @@ function drawTitleCard(context, width, height, local, theme, bitmap, lines) {
     context.restore();
 }
 
+// --- קולאז': כמה תמונות יחד בשקופית אחת ---
+
+// המסגרות לפי צורת הסרטון: לרוחב — שלושה עמודים; לאורך — שלוש שורות;
+// בריבוע — תמונה גדולה ושתיים קטנות לצידה.
+function collageFrames(width, height, count) {
+    const gap = Math.round(Math.min(width, height) * 0.014);
+    const frames = [];
+    if (width > height * 1.15) {
+        const w = (width - gap * (count + 1)) / count;
+        for (let index = 0; index < count; index += 1) frames.push({ x: width - gap - (index + 1) * w - index * gap, y: gap, w, h: height - gap * 2 });
+    } else if (height > width * 1.15) {
+        const h = (height - gap * (count + 1)) / count;
+        for (let index = 0; index < count; index += 1) frames.push({ x: gap, y: gap + index * (h + gap), w: width - gap * 2, h });
+    } else {
+        const big = (width - gap * 3) * 0.6;
+        const small = width - gap * 3 - big;
+        const half = (height - gap * 3) / 2;
+        frames.push({ x: width - gap - big, y: gap, w: big, h: height - gap * 2 });
+        for (let index = 1; index < count; index += 1) frames.push({ x: gap, y: gap + (index - 1) * (half + gap), w: small, h: half });
+    }
+    return frames;
+}
+
+function drawCollage(context, width, height, slide, local, ctx, theme) {
+    const firstBitmap = ctx.bitmaps.get(ctx.items[slide.items[0]]?.id);
+    drawBackdrop(context, firstBitmap, width, height, theme);
+    context.fillStyle = theme.background;
+    context.globalAlpha = 0.6;
+    context.fillRect(0, 0, width, height);
+    context.globalAlpha = 1;
+    const frames = collageFrames(width, height, slide.items.length);
+    const radius = Math.min(width, height) * 0.018;
+    slide.items.forEach((itemIndex, order) => {
+        const item = ctx.items[itemIndex];
+        const bitmap = ctx.bitmaps.get(item?.id);
+        const frame = frames[order];
+        if (!bitmap || !frame) return;
+        // כל מסגרת נכנסת בתורה: מחליקה פנימה ומתבהרת.
+        const enter = easeOutExpo(clamp01((local - order * 0.07) / 0.28));
+        const shift = (1 - enter) * Math.min(width, height) * 0.12;
+        const motion = kenBurnsAt(kenBurnsPlan(itemIndex, ctx.seed), local, ctx.options.kenBurns);
+        const rect = coverRect(bitmap.width, bitmap.height, frame.w, frame.h, motion);
+        context.save();
+        context.globalAlpha = enter;
+        context.translate(frame.x, frame.y + (order % 2 ? -shift : shift));
+        context.beginPath();
+        if (typeof context.roundRect === 'function') context.roundRect(0, 0, frame.w, frame.h, radius);
+        else context.rect(0, 0, frame.w, frame.h);
+        context.save();
+        context.shadowColor = 'rgba(0,0,0,0.55)';
+        context.shadowBlur = radius * 2;
+        context.fillStyle = theme.background;
+        context.fill();
+        context.restore();
+        context.clip();
+        context.drawImage(bitmap, rect.x, rect.y, rect.width, rect.height);
+        context.restore();
+        context.save();
+        context.globalAlpha = enter * 0.85;
+        context.strokeStyle = theme.accent;
+        context.lineWidth = Math.max(1.5, Math.min(width, height) * 0.003);
+        context.beginPath();
+        if (typeof context.roundRect === 'function') context.roundRect(frame.x, frame.y + (order % 2 ? -shift : shift), frame.w, frame.h, radius);
+        else context.rect(frame.x, frame.y, frame.w, frame.h);
+        context.stroke();
+        context.restore();
+    });
+}
+
 // מצייר שקופית אחת לשכבה שלה.
 function drawSlide(layer, slide, local, ctx) {
     const { context, canvas } = layer;
@@ -539,13 +630,18 @@ function drawSlide(layer, slide, local, ctx) {
         const item = ctx.items[slide.item];
         const bitmap = ctx.bitmaps.get(item.id);
         const motion = kenBurnsAt(kenBurnsPlan(slide.item, ctx.seed), local, ctx.options.kenBurns);
+        // "דופק" עדין על כל פעמה של המוזיקה.
+        const pulse = beatPulse(ctx.time, ctx.timeline.beat, ctx.timeline.beatOffset);
+        if (pulse) motion.scale *= 1 + 0.018 * pulse;
         drawPhoto(context, width, height, bitmap, motion, theme);
         if (ctx.options.captions) drawCaption(context, width, height, item.caption, local, theme);
+    } else if (slide.kind === 'collage') {
+        drawCollage(context, width, height, slide, local, ctx, theme);
     } else {
         const firstBitmap = ctx.bitmaps.get(ctx.items[slide.kind === 'title' ? 0 : ctx.items.length - 1]?.id);
         const lines = slide.kind === 'title'
             ? { kicker: 'אלבום וידאו', title: ctx.title, subtitle: ctx.subtitle }
-            : { kicker: ctx.brandText, title: 'תודה שצפיתם', subtitle: ctx.title };
+            : { kicker: ctx.brandText, title: ctx.outroText || DEFAULT_OUTRO, subtitle: ctx.title };
         drawTitleCard(context, width, height, local, theme, firstBitmap, lines);
     }
     context.restore();
@@ -714,6 +810,84 @@ function composeTransition(context, width, height, from, to, type, rawProgress, 
         context.fillRect(toWidth, inset, fromWidth, height - inset * 2);
         break;
     }
+    case 'lightleak': {
+        // אור חם שוטף את המסך מהצד ומחליף את התמונה בשיאו.
+        drawLayer(context, from);
+        context.globalAlpha = clamp01((rawProgress - 0.35) / 0.4);
+        drawLayer(context, to);
+        context.globalAlpha = 1;
+        const peak = 1 - Math.abs(rawProgress * 2 - 1);
+        const cx = width * (1.1 - rawProgress * 1.2);
+        const leak = context.createRadialGradient(cx, height * 0.4, 0, cx, height * 0.4, Math.max(width, height) * 0.9);
+        leak.addColorStop(0, `rgba(255, 214, 150, ${0.95 * peak})`);
+        leak.addColorStop(0.35, `rgba(255, 150, 80, ${0.55 * peak})`);
+        leak.addColorStop(1, 'rgba(255, 120, 60, 0)');
+        context.globalCompositeOperation = 'screen';
+        context.fillStyle = leak;
+        context.fillRect(0, 0, width, height);
+        break;
+    }
+    case 'spin': {
+        // סחרור: הנוכחי מסתובב ומתרחק, הבא מסתובב פנימה מהצד השני.
+        context.fillStyle = theme.background;
+        context.fillRect(0, 0, width, height);
+        const drawSpun = (layer, angle, scale, alpha) => {
+            context.save();
+            context.globalAlpha = alpha;
+            context.translate(width / 2, height / 2);
+            context.rotate(angle);
+            context.scale(scale, scale);
+            drawLayer(context, layer, -width / 2, -height / 2);
+            context.restore();
+        };
+        if (p < 0.5) drawSpun(from, -p * 0.9, 1 + p * 0.9, 1 - clamp01((p - 0.3) / 0.2));
+        drawSpun(to, (1 - p) * 0.9, 1 + (1 - p) * 0.9, clamp01((p - 0.3) / 0.4));
+        break;
+    }
+    case 'diamond': {
+        drawLayer(context, from);
+        const reach = (width + height) * 0.55 * p;
+        context.save();
+        context.beginPath();
+        context.moveTo(width / 2, height / 2 - reach);
+        context.lineTo(width / 2 + reach, height / 2);
+        context.lineTo(width / 2, height / 2 + reach);
+        context.lineTo(width / 2 - reach, height / 2);
+        context.closePath();
+        context.clip();
+        drawLayer(context, to);
+        context.restore();
+        context.strokeStyle = theme.accent;
+        context.globalAlpha = 1 - p;
+        context.lineWidth = Math.max(2, Math.min(width, height) * 0.007);
+        context.shadowColor = theme.glow;
+        context.shadowBlur = 20;
+        context.beginPath();
+        context.moveTo(width / 2, height / 2 - reach);
+        context.lineTo(width / 2 + reach, height / 2);
+        context.lineTo(width / 2, height / 2 + reach);
+        context.lineTo(width / 2 - reach, height / 2);
+        context.closePath();
+        context.stroke();
+        break;
+    }
+    case 'glide': {
+        // דפדוף אנכי עם עומק: הנוכחי עולה ומתכהה, הבא נכנס מלמטה.
+        context.fillStyle = '#000';
+        context.fillRect(0, 0, width, height);
+        const back = 1 - p * 0.12;
+        context.save();
+        context.globalAlpha = 1 - p * 0.6;
+        drawLayer(context, from, (width - width * back) / 2, -p * height * 0.35, width * back, height * back);
+        context.restore();
+        context.save();
+        context.shadowColor = 'rgba(0,0,0,0.6)';
+        context.shadowBlur = 40;
+        context.shadowOffsetY = -10;
+        drawLayer(context, to, 0, (1 - p) * height);
+        context.restore();
+        break;
+    }
     case 'crossfade':
     default: {
         drawLayer(context, from);
@@ -724,11 +898,100 @@ function composeTransition(context, width, height, from, to, type, rawProgress, 
     context.restore();
 }
 
+// --- המראה: צבע, וינייט, זוהר, גרעין ופסי קולנוע מעל הפריים ---
+
+// אריח רעש קבוע (נוצר פעם אחת), שמוזז אקראית בכל פריים — גרעין של סרט.
+let grainTile = null;
+function grainLayer() {
+    if (grainTile) return grainTile;
+    const size = 192;
+    const layer = makeLayer(size, size);
+    const image = layer.context.createImageData(size, size);
+    const random = seededRandom(20261205);
+    for (let index = 0; index < image.data.length; index += 4) {
+        const value = Math.round(random() * 255);
+        image.data[index] = image.data[index + 1] = image.data[index + 2] = value;
+        image.data[index + 3] = 255;
+    }
+    layer.context.putImageData(image, 0, 0);
+    grainTile = layer;
+    return grainTile;
+}
+
+function applyLook(stage, ctx, time) {
+    const look = LOOK_STYLES[ctx.options.look] || LOOK_STYLES.clean;
+    if (ctx.options.look === 'clean') return;
+    const { context, canvas } = stage;
+    const { width, height } = canvas;
+    const frameIndex = Math.round(time * VIDEO_FPS);
+    context.save();
+    if (look.filter !== 'none' && supportsFilter(context)) {
+        const post = ctx.post;
+        post.context.filter = 'none';
+        post.context.clearRect(0, 0, width, height);
+        post.context.drawImage(canvas, 0, 0);
+        context.filter = look.filter;
+        context.drawImage(post.canvas, 0, 0);
+        context.filter = 'none';
+    }
+    if (look.bloom && supportsFilter(context)) {
+        // זוהר: עותק מטושטש ובהיר מעל, בהרכבה "מסך".
+        context.globalCompositeOperation = 'screen';
+        context.globalAlpha = look.bloom;
+        context.filter = `blur(${Math.round(Math.min(width, height) * 0.02)}px) brightness(1.2)`;
+        context.drawImage(ctx.post.canvas, 0, 0);
+        context.filter = 'none';
+        context.globalAlpha = 1;
+        context.globalCompositeOperation = 'source-over';
+    }
+    if (look.vignette) {
+        const vignette = context.createRadialGradient(width / 2, height / 2, Math.min(width, height) * 0.35, width / 2, height / 2, Math.hypot(width, height) * 0.6);
+        vignette.addColorStop(0, 'rgba(0,0,0,0)');
+        vignette.addColorStop(1, `rgba(0,0,0,${look.vignette})`);
+        context.fillStyle = vignette;
+        context.fillRect(0, 0, width, height);
+    }
+    if (look.flicker) {
+        const random = seededRandom(frameIndex * 9973 + 17);
+        context.fillStyle = `rgba(0,0,0,${(random() * look.flicker).toFixed(3)})`;
+        context.fillRect(0, 0, width, height);
+        // שריטה דקה מדי פעם.
+        if (random() < 0.18) {
+            context.fillStyle = 'rgba(255,245,220,0.35)';
+            context.fillRect(random() * width, 0, Math.max(1, width * 0.0012), height);
+        }
+    }
+    if (look.grain) {
+        const tile = grainLayer();
+        const random = seededRandom(frameIndex * 7919 + 3);
+        const pattern = context.createPattern(tile.canvas, 'repeat');
+        if (pattern) {
+            context.globalCompositeOperation = 'overlay';
+            context.globalAlpha = look.grain;
+            context.translate(-Math.floor(random() * 192), -Math.floor(random() * 192));
+            context.fillStyle = pattern;
+            context.fillRect(0, 0, width + 192, height + 192);
+            context.setTransform(1, 0, 0, 1, 0, 0);
+            context.globalAlpha = 1;
+            context.globalCompositeOperation = 'source-over';
+        }
+    }
+    if (look.letterbox && width > height) {
+        // פסי קולנוע: נכנסים בפתיחה ונשארים.
+        const bar = Math.round(height * look.letterbox / 2 * easeOutExpo(clamp01(time / 1.2)));
+        context.fillStyle = '#000';
+        context.fillRect(0, 0, width, bar);
+        context.fillRect(0, height - bar, width, bar);
+    }
+    context.restore();
+}
+
 // פריים אחד ברגע time על הבמה.
 function renderFrame(stage, ctx, time) {
     const { context, canvas } = stage;
     const frame = frameAt(ctx.timeline, time);
     if (!frame) return;
+    ctx.time = time;
     drawSlide(ctx.layerA, frame.current, frame.local, ctx);
     if (frame.next) {
         drawSlide(ctx.layerB, frame.next, frame.nextLocal, ctx);
@@ -738,6 +1001,7 @@ function renderFrame(stage, ctx, time) {
         context.clearRect(0, 0, canvas.width, canvas.height);
         context.drawImage(ctx.layerA.canvas, 0, 0);
     }
+    applyLook(stage, ctx, time);
     if (ctx.options.logo && ctx.brandText) {
         drawBrandMark(context, canvas.width, canvas.height, ctx.brandText, ctx.brand, fontStack());
     }
@@ -763,13 +1027,16 @@ function buildRenderContext(options, preview) {
             items: assets.items,
             bitmaps: assets.bitmaps,
             seed: assets.seed,
-            title: pendingAlbum.title,
-            subtitle: pendingAlbum.subtitle || (assets.items.length === 1 ? 'תמונה אחת' : `${assets.items.length} תמונות`),
+            title: readTexts().title,
+            subtitle: readTexts().subtitle || (assets.items.length === 1 ? 'תמונה אחת' : `${assets.items.length} תמונות`),
             brand: brandSettings || {},
             brandText: brandSettings?.text || '',
             layerA: makeLayer(aspect.width, aspect.height),
             layerB: makeLayer(aspect.width, aspect.height),
-            scratch: makeLayer(8, 8)
+            post: makeLayer(aspect.width, aspect.height),
+            scratch: makeLayer(8, 8),
+            outroText: readTexts().outro,
+            time: 0
         }
     };
 }
@@ -805,6 +1072,12 @@ async function preparedMusic(seconds) {
     if (!file) return null;
     const key = `${file.name}|${file.size}|${file.lastModified}|${Math.ceil(seconds)}`;
     if (musicPrepared?.key === key) return musicPrepared.file;
+    const result = await trimMusicFile(file, seconds);
+    musicPrepared = { key, file: result };
+    return result;
+}
+
+async function trimMusicFile(file, seconds) {
     const head = new Uint8Array(await file.slice(0, 256 * 1024).arrayBuffer());
     const kind = musicKind(head, file.name, file.type);
     let result = file;
@@ -822,8 +1095,48 @@ async function preparedMusic(seconds) {
             result = new File(parts, file.name, { type: file.type || 'audio/mpeg' });
         }
     }
-    musicPrepared = { key, file: result };
     return result;
+}
+
+// --- זיהוי הקצב של המוזיקה: 40 השניות הראשונות מפוענחות במכשיר, והמעברים
+// של הסרטון נצמדים לפעמות (video-maker.js: estimateTempo, buildTimeline). ---
+const TEMPO_SAMPLE_SECONDS = 40;
+
+function setTempoNote(text) {
+    const note = $('videoMakerTempo');
+    if (note) { note.textContent = text; note.hidden = !text; }
+}
+
+async function analyzeMusicTempo() {
+    const file = $('videoMakerMusic')?.files?.[0];
+    if (!file) { musicTempo = null; setTempoNote(''); updateSummary(); return; }
+    const key = `${file.name}|${file.size}|${file.lastModified}`;
+    if (musicTempo?.key === key) return;
+    musicTempo = null;
+    setTempoNote('מנתח את הקצב של המוזיקה…');
+    try {
+        const sample = await trimMusicFile(file, TEMPO_SAMPLE_SECONDS);
+        const Offline = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+        if (!Offline) throw new Error('no_audio');
+        const decoder = new Offline(1, 1, 44100);
+        const buffer = await decoder.decodeAudioData(await sample.arrayBuffer());
+        const length = Math.min(buffer.length, Math.round(buffer.sampleRate * TEMPO_SAMPLE_SECONDS));
+        const mono = new Float32Array(length);
+        for (let channel = 0; channel < buffer.numberOfChannels; channel += 1) {
+            const data = buffer.getChannelData(channel);
+            for (let index = 0; index < length; index += 1) mono[index] += data[index] / buffer.numberOfChannels;
+        }
+        const { envelope, rate } = onsetEnvelope(mono, buffer.sampleRate, 512);
+        const tempo = estimateTempo(envelope, rate);
+        if ($('videoMakerMusic')?.files?.[0] !== file) return;
+        if (!tempo) { setTempoNote('לא נמצא קצב ברור במוזיקה — המעברים יהיו לפי הזמן שנבחר.'); updateSummary(); return; }
+        musicTempo = { ...tempo, key };
+        setTempoNote(`זוהה קצב של ${Math.round(tempo.bpm)} BPM — כל מעבר ייפול בדיוק על פעמה.`);
+    } catch (error) {
+        console.warn('Video maker: tempo analysis failed', error);
+        setTempoNote('לא הצלחנו לנתח את הקצב — הסרטון ייווצר בלי סנכרון.');
+    }
+    updateSummary();
 }
 
 async function buildAudio(duration) {
@@ -849,7 +1162,7 @@ async function buildAudio(duration) {
         gain.connect(audioContext.destination);
         return {
             stream: destination.stream,
-            start: () => source.start(),
+            start: () => { audioContext.resume?.().catch?.(() => {}); source.start(); },
             stop: () => {
                 try { source.stop(); } catch { /* כבר נעצר */ }
                 audioContext.close().catch(() => {});
@@ -927,6 +1240,11 @@ async function play({ record }) {
         };
         renderFrame(stage, ctx, 0);
         session.recorder.start(1000);
+        session.audio?.start();
+    } else if ($('videoMakerMusic')?.files?.[0]) {
+        // בתצוגה המקדימה המוזיקה מתנגנת יחד עם התמונות — כדי לשמוע את הסנכרון.
+        session.audio = await buildAudio(duration);
+        if (player !== session) { session.audio?.stop(); return; }
         session.audio?.start();
     }
 
@@ -1019,12 +1337,25 @@ function openDialog(album) {
         releaseAssets();
         clearResult();
     }
+    const sameAlbum = pendingAlbum?.key === key;
     pendingAlbum = { ...album, ownerUid, key };
+    setLibraryMode(false);
     fillForm(readPrefs());
+    if (!sameAlbum) {
+        const titleField = $('videoMakerTitleText');
+        const subtitleField = $('videoMakerSubtitleText');
+        if (titleField) titleField.value = album.title || '';
+        if (subtitleField) subtitleField.value = album.subtitle || '';
+    }
     const form = $('videoMakerForm');
     if (form && !form.dataset.bound) {
         form.dataset.bound = '1';
-        form.addEventListener('change', () => { writePrefs(readForm()); updateSummary(); });
+        form.addEventListener('change', event => {
+            if (event.target?.id === 'videoMakerMusic') analyzeMusicTempo();
+            writePrefs(readForm());
+            updateSummary();
+        });
+        form.addEventListener('input', event => { if (event.target?.type === 'text') updateSummary(); });
     }
     setProgress('');
     setBusy(false);
@@ -1034,6 +1365,49 @@ function openDialog(album) {
     refreshCloudJobs().catch(() => {});
     window.scheduleIconRefresh?.();
 }
+
+// --- "הסרטונים שלי" בפרופיל: הסרטונים שנוצרו בענן מחכים כאן לצפייה ולהורדה ---
+
+function setLibraryMode(on) {
+    libraryMode = Boolean(on);
+    $('videoMakerModal')?.toggleAttribute('data-library', libraryMode);
+    const heading = $('videoMakerHeadingText');
+    if (heading) heading.textContent = libraryMode ? 'הסרטונים שלי' : 'יצירת סרטון מהאלבום';
+}
+
+function updateProfileVideosBadge() {
+    const badge = $('profileVideosCount');
+    if (!badge) return;
+    const ready = cloudJobs.filter(job => job.status === 'done').length;
+    const working = cloudJobs.some(job => ['queued', 'rendering'].includes(job.status));
+    badge.textContent = String(ready);
+    badge.hidden = !ready && !working;
+    badge.dataset.working = working ? '1' : '';
+}
+
+window.openMyVideos = function() {
+    if (!approvedViewerUid()) {
+        window.showNotification('הסרטונים שלך זמינים למשתמשים מחוברים ומאושרים.', false);
+        return;
+    }
+    window.closeFloatingProfile?.();
+    if (!pendingAlbum) stopPlayer();
+    setLibraryMode(true);
+    setProgress('');
+    setBusy(false);
+    const summary = $('videoMakerSummary');
+    if (summary) summary.textContent = 'כל הסרטונים שיצרת בענן. סרטון מוכן נשמר כאן 30 יום.';
+    renderCloudJobs();
+    window.openModal('videoMakerModal');
+    refreshCloudJobs().catch(() => {});
+    window.scheduleIconRefresh?.();
+};
+
+// בדיקה שקטה אחרי הכניסה: המונה בפרופיל, והודעה כשסרטון שנשלח קודם מוכן.
+window.refreshMyVideosBadge = function() {
+    if (!approvedViewerUid()) return;
+    refreshCloudJobs().catch(() => {});
+};
 
 window.openFolderVideoMaker = function(folderId) {
     const id = window.safeRecordId(folderId);
@@ -1078,9 +1452,10 @@ function stopCloudPolling() {
 
 function scheduleCloudPolling() {
     stopCloudPolling();
+    if (!cloudJobs.some(job => ['queued', 'rendering'].includes(job.status))) return;
+    // גם כשהחלון סגור ממשיכים לבדוק (לאט יותר), כדי להודיע כשהסרטון מוכן בפרופיל.
     const modalOpen = !$('videoMakerModal')?.classList.contains('hidden');
-    if (!modalOpen || !cloudJobs.some(job => ['queued', 'rendering'].includes(job.status))) return;
-    cloudPoll = setTimeout(() => { refreshCloudJobs().catch(() => {}); }, CLOUD_POLL_MS);
+    cloudPoll = setTimeout(() => { refreshCloudJobs().catch(() => {}); }, modalOpen ? CLOUD_POLL_MS : CLOUD_POLL_MS * 2);
 }
 
 // הסרטון יורד כטקסט (JSON עם base64 בחלקים) ונבנה מחדש בדפדפן, כי סינון כמו
@@ -1397,8 +1772,11 @@ async function deleteCloudVideo(job) {
 function renderCloudJobs() {
     const box = $('videoMakerCloudBox');
     const list = $('videoMakerCloudList');
+    updateProfileVideosBadge();
     if (!box || !list) return;
-    box.hidden = !cloudJobs.length;
+    box.hidden = !cloudJobs.length && !libraryMode;
+    const empty = $('videoMakerCloudEmpty');
+    if (empty) empty.hidden = Boolean(cloudJobs.length);
     list.replaceChildren(...cloudJobs.map(job => {
         const row = document.createElement('li');
         row.className = 'video-maker-cloud-row';
@@ -1457,7 +1835,7 @@ async function refreshCloudJobs() {
     }
     for (const job of cloudJobs) {
         if (job.status === 'done' && before.get(job.id) && before.get(job.id) !== 'done') {
-            window.showNotification(`הסרטון "${job.title}" מוכן להורדה!`, true);
+            window.showNotification(`הסרטון "${job.title}" מוכן ומחכה לך בפרופיל, תחת "הסרטונים שלי"!`, true);
         }
     }
     renderCloudJobs();
@@ -1488,9 +1866,16 @@ async function sendCloudVideo() {
         setProgress('שולח את הבקשה לענן…', 0.5);
         const brand = await loadBrandSettings();
         const form = new FormData();
+        if ($('videoMakerMusic')?.files?.[0] && options.beatSync) {
+            setProgress('מנתח את הקצב של המוזיקה…', 0.45);
+            await analyzeMusicTempo();
+            Object.assign(options, readForm());
+        }
+        const texts = readTexts();
         form.append('job', JSON.stringify({
-            title: pendingAlbum.title,
-            subtitle: pendingAlbum.subtitle || '',
+            title: texts.title,
+            subtitle: texts.subtitle,
+            outro: texts.outro,
             options,
             brand,
             imageIds: prepared.items.map(item => item.id)
@@ -1510,7 +1895,7 @@ async function sendCloudVideo() {
         setProgress('');
         const skipped = Number(payload?.skipped) || 0;
         window.showNotification(
-            `הסרטון נוצר עכשיו בענן. אפשר לסגור את החלון — כשיהיה מוכן הוא יופיע כאן להורדה.${skipped ? ` (${skipped} פריטים שאינם מאושרים לא נכללו.)` : ''}`,
+            `הסרטון נוצר עכשיו בענן. אפשר לסגור את החלון — כשיהיה מוכן הוא יחכה לך בפרופיל, תחת "הסרטונים שלי".${skipped ? ` (${skipped} פריטים שאינם מאושרים לא נכללו.)` : ''}`,
             true
         );
         if (payload?.job) cloudJobs = [payload.job, ...cloudJobs.filter(item => item.id !== payload.job.id)];
@@ -1543,7 +1928,7 @@ function canvasJpeg(canvas) {
     });
 }
 
-window.renderVideoHeadless = async function({ title, subtitle = '', records, options, brandText = '', brand = {}, onProgress, onStart, onFrames } = {}) {
+window.renderVideoHeadless = async function({ title, subtitle = '', outro = '', records, options, brandText = '', brand = {}, onProgress, onStart, onFrames } = {}) {
     const normalized = normalizeVideoOptions(options);
     const job = { cancelled: false, aborts: new Set() };
     const prepared = prepareVideoItems(records, { preferOriginal: true, order: normalized.order });
@@ -1561,7 +1946,7 @@ window.renderVideoHeadless = async function({ title, subtitle = '', records, opt
     await Promise.all(Array.from({ length: Math.min(LOAD_CONCURRENCY, prepared.items.length) }, loadOne));
     const items = prepared.items.filter(item => bitmaps.has(item.id));
     if (!items.length) throw new Error('אף תמונה לא נטענה.');
-    pendingAlbum = { title: title || 'סרטון', subtitle, key: 'cloud' };
+    pendingAlbum = { title: title || 'סרטון', subtitle, outro, key: 'cloud' };
     brandSettings = { ...brand, text: brandText };
     assets = { key: 'cloud', items, bitmaps, seed: hashSeed(`${pendingAlbum.title}|${items.map(item => item.id).join(',')}`) };
     try {
@@ -1619,6 +2004,8 @@ function resetVideoMaker() {
     const music = $('videoMakerMusic');
     if (music) music.value = '';
     musicPrepared = null;
+    musicTempo = null;
+    setTempoNote('');
     const canvas = $('videoMakerCanvas');
     canvas?.getContext('2d')?.clearRect(0, 0, canvas.width, canvas.height);
     const modal = $('videoMakerModal');
