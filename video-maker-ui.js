@@ -1,3 +1,4 @@
+import { driveUploadButton } from './drive-upload.js';
 // video-maker-ui.js — יוצר הסרטונים: החלון, טעינת התמונות, הציור וההקלטה.
 //
 // נטען עצלה (app.js) מ"צור סרטון" בעמוד האירוע ומ"סרטון" בסרגל הבחירה
@@ -138,6 +139,7 @@ function updateSummary() {
 }
 
 function clearResult() {
+    $('videoMakerDriveUpload')?.remove();
     const video = $('videoMakerResult');
     if (video) {
         video.pause?.();
@@ -988,6 +990,12 @@ function attachResultFile(blob, type, title) {
             window.countUsage?.('downloads');
         };
     }
+    $('videoMakerDriveUpload')?.remove();
+    if (download) {
+        const drive = driveUploadButton(async () => ({ blob, name: videoFileName(title, type) }));
+        drive.id = 'videoMakerDriveUpload';
+        download.after(drive);
+    }
     const share = $('videoMakerShareBtn');
     if (share) {
         const file = new File([blob], videoFileName(title, type), { type });
@@ -1414,7 +1422,16 @@ function renderCloudJobs() {
             download.className = 'btn btn-primary';
             download.textContent = 'הצג';
             download.onclick = () => downloadCloudVideo(job, download);
-            row.append(download);
+            row.append(download, driveUploadButton(async () => {
+                if (!approvedViewerUid()) throw new Error('יש להתחבר לחשבון מאושר.');
+                const manifest = await window.r2Request(`/video/jobs/${encodeURIComponent(job.id)}/manifest`);
+                const total = Number(manifest?.parts);
+                if (!Number.isInteger(total) || total < 1 || total > 2000) throw new Error('הסרטון אינו זמין.');
+                const parts = await loadCloudVideoParts(job, manifest, { signal: new AbortController().signal });
+                const blob = new Blob(parts, { type: 'video/mp4' });
+                if (Number(manifest.bytes) && blob.size !== Number(manifest.bytes)) throw new Error('הסרטון נטען באופן חלקי.');
+                return { blob, name: videoFileName(job.title, 'video/mp4') };
+            }));
         }
         if (job.status !== 'rendering') {
             const remove = document.createElement('button');
