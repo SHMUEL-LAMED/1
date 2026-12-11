@@ -253,44 +253,31 @@ function isVideoRecord(record) {
 // פונקציית שגיאה מובנית המציגה תמונה חלופית אסתטית במידה והקישור נשבר
 // כניסה ראשונה: ה-Service Worker עוד לא שולט בדף, ולכן התמונות ירדו בדרך
 // הרגילה ולא כטקסט מעורבל (ראו "תמונות כטקסט מעורבל" ב-sw.js), ונטפרי עלול
-// לחסום אותן. תמונה שנכשלה כך מחכה ל-Service Worker — הרישום מוקדם כאן ולא
-// מחכה לשקט בדף — ונטענת שוב פעם אחת דרכו.
-let mediaWorkerControl = null;
-function whenMediaWorkerControls() {
+// לחסום אותן. תמונה שנכשלה כך מקדימה את רישום ה-Service Worker (בלי לחכות
+// לשקט בדף), והטיפול הרגיל בשגיאה ממשיך מיד. כשה-Service Worker מתחיל לשלוט,
+// כל תמונה בדף שלא נטענה מבקשת את עצמה שוב, והפעם דרכו.
+let mediaWorkerWatch = false;
+function reloadBrokenImagesWhenMediaWorkerControls() {
     const container = navigator.serviceWorker;
-    if (!container || container.controller) return null;
-    if (!mediaWorkerControl) {
-        mediaWorkerControl = new Promise(resolve => {
-            const timer = setTimeout(() => resolve(false), 20000);
-            container.addEventListener('controllerchange', () => { clearTimeout(timer); resolve(true); }, { once: true });
-            container.register('./sw.js').catch(() => { clearTimeout(timer); resolve(false); });
+    if (mediaWorkerWatch || !container || container.controller) return;
+    mediaWorkerWatch = true;
+    container.addEventListener('controllerchange', () => {
+        document.querySelectorAll('img').forEach(image => {
+            if (!image.complete || image.naturalWidth) return;
+            if (image.parentElement?.tagName === 'PICTURE') {
+                image.parentElement.querySelectorAll('source[srcset]').forEach(source => source.setAttribute('srcset', source.getAttribute('srcset')));
+            }
+            const srcset = image.getAttribute('srcset');
+            if (srcset) image.setAttribute('srcset', srcset);
+            const src = image.getAttribute('src');
+            if (src) image.setAttribute('src', src);
         });
-    }
-    return mediaWorkerControl;
-}
-
-function retryImageThroughMediaWorker(imgElement) {
-    if (imgElement.dataset?.mediaWorkerRetry) return false;
-    const waiting = whenMediaWorkerControls();
-    if (!waiting) return false;
-    imgElement.dataset.mediaWorkerRetry = '1';
-    waiting.then(controlled => {
-        if (!imgElement.isConnected) return;
-        if (!controlled) { handleImageError(imgElement); return; }
-        // הצבה מחדש של אותן כתובות שולחת בקשה חדשה, והפעם דרך ה-Service Worker.
-        if (imgElement.parentElement?.tagName === 'PICTURE') {
-            imgElement.parentElement.querySelectorAll('source[srcset]').forEach(source => source.setAttribute('srcset', source.getAttribute('srcset')));
-        }
-        const srcset = imgElement.getAttribute('srcset');
-        if (srcset) imgElement.setAttribute('srcset', srcset);
-        const src = imgElement.getAttribute('src');
-        if (src) imgElement.setAttribute('src', src);
-    });
-    return true;
+    }, { once: true });
+    container.register('./sw.js').catch(() => {});
 }
 
 function handleImageError(imgElement) {
-    if (retryImageThroughMediaWorker(imgElement)) return;
+    reloadBrokenImagesWhenMediaWorkerControls();
     // תצוגה מקדימה שלא נטענה (למשל קובץ שנמחק) נופלת קודם אל המקור,
     // ורק אם גם הוא נכשל — אל ממלא המקום.
     const fallbackSrc = imgElement.dataset?.fallbackSrc;
