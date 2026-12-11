@@ -1173,8 +1173,14 @@ function syncMediaTypeSelect() {
 // סרטון או כיוון): בתיקייה שלא נטענה כולה הוא מושך את שאר העמודים ברקע, כמו
 // חיפוש.
 window.hasActiveGalleryFilters = function() {
-    return window.hasActiveDateFilter() || Boolean(activeSceneTag()) || Boolean(activeMediaTypeFilter())
+    return Boolean(window.state.photographerRoot) || window.hasActiveDateFilter() || Boolean(activeSceneTag()) || Boolean(activeMediaTypeFilter())
         || Boolean(activeVideoLengthFilter()) || Boolean(activeOrientationFilter());
+};
+
+window.setPhotographerFilter = function(root) {
+    window.state.photographerRoot = root;
+    window.renderImages();
+    autoloadForDateFilter();
 };
 
 window.setGalleryMediaType = function(value) {
@@ -1372,6 +1378,9 @@ window.clearGallerySearch = function() {
 // המסננים הפעילים (gallery-filter-panel.js).
 window.clearGalleryFilters = function() {
     const state = window.state;
+    state.photographerRoot = '';
+    const photographer = document.getElementById('photographerSelect');
+    if (photographer) photographer.value = '';
     state.hebrewYearFilter = '';
     state.hebrewMonthFilter = '';
     state.dateRangeFrom = '';
@@ -1466,6 +1475,12 @@ function announceSceneFilter(count) {
 function getFilteredSortedImages() {
     const scoped = scopedGalleryImages();
     let filtered = scoped;
+    const root = window.state.photographerRoot;
+    if (root) {
+        const folders = new Set((window.state.folders || []).filter(folder => folder.driveRootFolderId === root).map(folder => folder.id));
+        folders.add('drivefolder_' + root);
+        filtered = filtered.filter(image => image.driveRootFolderId === root || (!image.driveRootFolderId && folders.has(image.folderId)));
+    }
     const hebrewFilters = activeHebrewFilters();
     if (hebrewFilters.year || hebrewFilters.month) {
         filtered = filtered.filter(img => matchesHebrewFilters(img, hebrewFilters));

@@ -361,6 +361,11 @@
                          צופה בדפדפן (app.js, gallery-layout.js). "פסיפס" שומר על יחס כל תמונה. -->
                     <div class="toolbar-view" role="group" aria-label="תצוגה">
                         <span class="toolbar-group-label" aria-hidden="true">תצוגה</span>
+                        <select id="photographerSelect" class="toolbar-select" aria-label="סינון לפי צלם" onchange="setPhotographerFilter(this.value)">
+                            <option value="">כל הצלמים</option>
+                            <option value="1Hb8mCpdnKcax8T6Xulq8PLXzlGcJaBhF">חנניה</option>
+                            <option value="1FHADdrxL3VXXbJClBAj3JvmLx1f8pbHI">רפי שמואלי</option>
+                        </select>
                         <select id="gallerySortSelect" onchange="setGallerySort(this.value)" aria-label="מיון הגלריה" class="toolbar-select">
                             <option value="newest">החדש ביותר</option>
                             <option value="oldest">הישן ביותר</option>
