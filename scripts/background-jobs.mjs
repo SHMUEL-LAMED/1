@@ -369,7 +369,7 @@ export async function authenticate(apiOrigin) {
         const response = await fetch(`${apiOrigin}/background/session`, { method: 'POST', headers: { Authorization: `Bearer ${oidc.value}` }, signal: AbortSignal.timeout(20000) });
         const result = await response.json().catch(() => ({}));
         if (response.ok && result.token) {
-            if (result.writeQuotaExhausted || process.env.GITHUB_EVENT_NAME === 'push') {
+            if (result.writeQuotaExhausted || ['push', 'workflow_dispatch'].includes(process.env.GITHUB_EVENT_NAME)) {
                 const check = await fetch(`${apiOrigin}/background/ai-check`, {method:'POST',headers:{Authorization:`Bearer ${result.token}`},signal:AbortSignal.timeout(30000)});
                 const diagnostic=await check.json().catch(()=>({}));
                 console.log(JSON.stringify({aiCheck:{available:diagnostic.available,providerCode:diagnostic.providerCode,status:diagnostic.status}}));

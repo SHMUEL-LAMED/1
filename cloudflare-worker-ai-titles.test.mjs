@@ -693,7 +693,7 @@ test('Gemini describes image bytes with structured JSON and no OpenAI calls', as
   assert.equal(response.status,200);
   assert.equal((await response.json()).caption,DEFAULT_AI_OUTPUT.caption);
   assert.equal(aiCalls,0); assert.equal(geminiCalls.length,1);
-  assert.ok(geminiCalls[0].url.endsWith('/gemini-flash-latest:generateContent'));
+  assert.ok(geminiCalls[0].url.endsWith('/gemini-flash-lite-latest:generateContent'));
   assert.equal(geminiCalls[0].url.includes(FAKE_GEMINI_KEY),false);
   assert.equal(geminiCalls[0].key,FAKE_GEMINI_KEY);
   assert.equal(geminiCalls[0].body.contents[0].parts[1].inlineData.data,'AQID');

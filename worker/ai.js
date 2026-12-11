@@ -212,7 +212,7 @@ function cleanAiCaption(value) {
   return caption;
 }
 
-const GEMINI_VISION_MODEL = 'gemini-flash-latest';
+const GEMINI_VISION_MODEL = 'gemini-flash-lite-latest';
 const GEMINI_EMBEDDING_MODEL = 'gemini-embedding-001';
 const AI_SETTINGS_SECRET = 'ai_provider_settings';
 
@@ -274,7 +274,7 @@ async function geminiRequest(env, model, operation, body) {
 async function geminiDescribe(env, mime, base64) {
   const result = await geminiRequest(env, GEMINI_VISION_MODEL, 'generateContent', {
     contents: [{ role: 'user', parts: [{ text: imageDescriptionPrompt() }, { inlineData: { mimeType: mime, data: base64 } }] }],
-    generationConfig: { responseMimeType: 'application/json', responseJsonSchema: imageDescriptionFormat().schema, maxOutputTokens: 2048, thinkingConfig: { thinkingLevel: 'minimal' } }
+    generationConfig: { responseMimeType: 'application/json', responseJsonSchema: imageDescriptionFormat().schema, maxOutputTokens: 2048 }
   });
   try {
     const text = (result.candidates?.[0]?.content?.parts || []).filter(part => !part.thought).map(part => part.text || '').join('');
@@ -298,7 +298,7 @@ async function aiProviderSettings(request, env) {
   const candidate = { ...env, AI_PROVIDER: provider, [provider === 'gemini' ? 'GEMINI_API_KEY' : 'OPENAI_API_KEY']: existingKey };
   if (request.method === 'POST') {
     await consumeRateLimit(env, 'ai-provider-test:global', 12, 300000);
-    if (provider === 'gemini') await geminiRequest(candidate, GEMINI_VISION_MODEL, 'generateContent', { contents: [{ parts: [{ text: 'ענה רק במילה שלום' }] }], generationConfig: { maxOutputTokens: 32, thinkingConfig: { thinkingLevel: 'minimal' } } });
+    if (provider === 'gemini') await geminiRequest(candidate, GEMINI_VISION_MODEL, 'generateContent', { contents: [{ parts: [{ text: 'ענה רק במילה שלום' }] }], generationConfig: { maxOutputTokens: 32 } });
     else {
       const response = await fetch(OPENAI_RESPONSES_URL, { method: 'POST', headers: { Authorization: `Bearer ${existingKey}`, 'Content-Type': 'application/json' }, signal: AbortSignal.timeout(25000), body: JSON.stringify({ model: OPENAI_VISION_MODEL, store: false, max_output_tokens: 32, input: 'ענה רק במילה שלום' }) });
       if (!response.ok) throw aiDescriptionFailure(response.status, await response.json().catch(() => ({})));

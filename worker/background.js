@@ -213,7 +213,7 @@ async function backgroundAiCheck(request, env) {
   if (!backgroundActors.has(request)) throw apiError("פעולה זו מיועדת לתהליך הרקע.",403,"background_scope_denied");
   if (env.AI_PROVIDER === 'gemini') {
     try {
-      await geminiRequest(env, GEMINI_VISION_MODEL, 'generateContent', { contents: [{ parts: [{ text: 'ענה רק במילה שלום' }] }], generationConfig: { maxOutputTokens: 32, thinkingConfig: { thinkingLevel: 'minimal' } } });
+      await geminiRequest(env, GEMINI_VISION_MODEL, 'generateContent', { contents: [{ parts: [{ text: 'ענה רק במילה שלום' }] }], generationConfig: { maxOutputTokens: 32 } });
       return json(request, { success: true, available: true, status: 200, providerCode: 'ok' });
     } catch (error) { return json(request, { success: true, available: false, status: error.status || 503, providerCode: error.code || 'gemini_request_failed' }); }
   }
