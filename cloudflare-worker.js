@@ -407,7 +407,7 @@ export default {
         return await mediaVariantsStats(request, env);
       }
       if (request.method === "GET" && url.pathname.startsWith("/media/")) {
-        return await serveImage(request, env, url.pathname);
+        return await serveImage(request, env, url.pathname, url);
       }
       if (request.method === "DELETE" && url.pathname.startsWith("/media/")) {
         return await deleteImage(request, env, url.pathname);

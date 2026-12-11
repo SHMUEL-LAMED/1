@@ -48,7 +48,7 @@ window.CLOUD_BACKGROUND_JOBS = true;
 // גרסת האתר, כפי שהיא מצורפת לכל דיווח שגיאה. אין לקוד גישה ל-git, ולכן
 // הערך חייב להיות זהה ל-CACHE_VERSION שב-sw.js ולעלות יחד איתו בכל פריסה;
 // error-monitor.test.mjs נועל את ההתאמה בין השניים.
-const SITE_VERSION = 'v82';
+const SITE_VERSION = 'v83';
 window.SITE_VERSION = SITE_VERSION;
 
 // מודולים שנקודות הכניסה שלהם נמצאות כולן מאחורי פעולה מפורשת של המשתמש
@@ -251,7 +251,33 @@ function isVideoRecord(record) {
 }
 
 // פונקציית שגיאה מובנית המציגה תמונה חלופית אסתטית במידה והקישור נשבר
+// כניסה ראשונה: ה-Service Worker עוד לא שולט בדף, ולכן התמונות ירדו בדרך
+// הרגילה ולא כטקסט מעורבל (ראו "תמונות כטקסט מעורבל" ב-sw.js), ונטפרי עלול
+// לחסום אותן. תמונה שנכשלה כך מקדימה את רישום ה-Service Worker (בלי לחכות
+// לשקט בדף), והטיפול הרגיל בשגיאה ממשיך מיד. כשה-Service Worker מתחיל לשלוט,
+// כל תמונה בדף שלא נטענה מבקשת את עצמה שוב, והפעם דרכו.
+let mediaWorkerWatch = false;
+function reloadBrokenImagesWhenMediaWorkerControls() {
+    const container = navigator.serviceWorker;
+    if (mediaWorkerWatch || !container || container.controller) return;
+    mediaWorkerWatch = true;
+    container.addEventListener('controllerchange', () => {
+        document.querySelectorAll('img').forEach(image => {
+            if (!image.complete || image.naturalWidth) return;
+            if (image.parentElement?.tagName === 'PICTURE') {
+                image.parentElement.querySelectorAll('source[srcset]').forEach(source => source.setAttribute('srcset', source.getAttribute('srcset')));
+            }
+            const srcset = image.getAttribute('srcset');
+            if (srcset) image.setAttribute('srcset', srcset);
+            const src = image.getAttribute('src');
+            if (src) image.setAttribute('src', src);
+        });
+    }, { once: true });
+    container.register('./sw.js').catch(() => {});
+}
+
 function handleImageError(imgElement) {
+    reloadBrokenImagesWhenMediaWorkerControls();
     // תצוגה מקדימה שלא נטענה (למשל קובץ שנמחק) נופלת קודם אל המקור,
     // ורק אם גם הוא נכשל — אל ממלא המקום.
     const fallbackSrc = imgElement.dataset?.fallbackSrc;
