@@ -1,12 +1,15 @@
 // Uploads use a per-user, server-side offline Google Drive authorization.
-export const DRIVE_UPLOAD_ICON = '<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="#0F9D58" d="M8 3 0 17l4 7 8-14z"/><path fill="#F4B400" d="M8 3h8l8 14h-8z"/><path fill="#4285F4" d="M8 17h16l-4 7H4z"/></svg>';
-export const DRIVE_UPLOAD_BUTTON_STYLE = 'display:inline-flex;align-items:center;justify-content:center;width:30px;height:30px;padding:4px;flex:0 0 auto;';
+export const DRIVE_UPLOAD_ICON = '<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="#0F9D58" d="M8 3 0 17l4 7 8-14z"/><path fill="#F4B400" d="M8 3h8l8 14h-8z"/><path fill="#4285F4" d="M8 17h16l-4 7H4z"/></svg><span class="drive-button-label">שמירה בדרייב</span>';
+export const DRIVE_UPLOAD_BUTTON_STYLE = 'display:inline-flex;align-items:center;justify-content:center;max-width:100%;flex:0 0 auto;';
 export async function uploadToDrive(button, getFile) {
     if (!button || button.disabled) return;
     const originalMarkup = button.innerHTML;
     const originalTitle = button.title;
     const originalAria = button.getAttribute('aria-label');
     const status = text => { button.title = text; button.setAttribute('aria-label', text); button.setAttribute('aria-busy', 'true'); };
+    const label = button.querySelector?.('.drive-button-label');
+    if (label) label.textContent = 'מעלה…';
+    let saved = false;
     button.disabled = true;
     try {
         status('מעלה את הקובץ המקורי מהשרת…');
@@ -19,6 +22,7 @@ export async function uploadToDrive(button, getFile) {
             body: JSON.stringify({})
         });
         if (!file?.id) throw new Error('לא התקבל אישור שמירה מדרייב.');
+        saved = true;
         window.showNotification?.(file.notificationSaved === false ? 'הקובץ נשמר בדרייב, אך שמירת ההתראה נכשלה.' : 'הקובץ נשמר בהצלחה בדרייב. הקישור נמצא בפרופיל.', true);
         if (typeof document !== 'undefined' && document.getElementById('floatingProfilePanel')?.classList.contains('active')) window.refreshDriveUploadInbox?.();
     } catch (error) {
@@ -40,6 +44,12 @@ export async function uploadToDrive(button, getFile) {
         button.title = originalTitle;
         if (originalAria === null) button.removeAttribute('aria-label'); else button.setAttribute('aria-label', originalAria);
         button.removeAttribute('aria-busy');
+        if (saved && label) {
+            const savedLabel = button.querySelector('.drive-button-label');
+            savedLabel.textContent = 'נשמר בדרייב ✓';
+            button.setAttribute('aria-label', 'נשמר בדרייב. העלה שוב');
+            button.title = 'נשמר בדרייב. העלה שוב';
+        }
     }
 }
 export function driveUploadButton(getFile) {

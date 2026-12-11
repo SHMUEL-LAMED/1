@@ -297,3 +297,20 @@ body .gallery-stage .gallery-toolbar {
   }
   #photosGrid .gallery-caption { padding-inline: 3px; }
 }
+
+button:has(> .drive-button-label) {
+  gap: 6px;
+  min-height: 36px;
+  width: fit-content;
+  padding: 5px 10px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface-raised);
+  color: var(--ink-1);
+  font: 600 var(--t-small)/1.2 var(--font-sans);
+}
+.gallery-card > button:has(> .drive-button-label) { align-self: start; margin: 7px 4px 0; max-inline-size: calc(100% - 8px); }
+button:has(> .drive-button-label) svg { width: 16px; height: 16px; flex: none; }
+button:has(> .drive-button-label):hover, button:has(> .drive-button-label):focus-visible { border-color: var(--accent); }
+button:has(> .drive-button-label)[aria-busy="true"] { cursor: progress; opacity: .75; }
+@media (pointer: coarse) { button:has(> .drive-button-label) { min-height: 44px; } }
