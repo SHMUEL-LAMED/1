@@ -757,7 +757,7 @@ async function loadDriveFolders() {
   const folderInput = document.getElementById('driveFolderInput');
   if (folderInput && !parseDriveFolderId(folderInput.value)) folderInput.value = DEFAULT_DRIVE_SYNC_FOLDER.url;
   const existingList = document.getElementById('driveFoldersList');
-  if (existingList) existingList.innerHTML = '';
+  if (!existingList || existingList.dataset.loaded === 'true') return;
   try {
     let settings = getDriveAutoSyncSettings();
     if (window.CLOUD_BACKGROUND_JOBS) {
@@ -776,6 +776,8 @@ async function loadDriveFolders() {
       if (el) el.textContent = `סנכרון אחרון: ${d.toLocaleString('he-IL')}`;
     }
 
+    if (existingList.dataset.loaded === 'true') return;
+    existingList.dataset.loaded = 'true';
     if (folders.length === 0) {
       if (noMsg) noMsg.style.display = 'block';
       return;
@@ -815,10 +817,10 @@ class="rounded border-white/20 text-amber-500 focus:ring-amber-500">
 }
 
 function removeDriveFolderRow(btn) {
-  btn.closest('div.flex')?.remove();
+  btn.closest('.admin-row')?.remove();
   const list = document.getElementById('driveFoldersList');
   const noMsg = document.getElementById('noFoldersMsg');
-  if (noMsg && list && list.querySelectorAll('div.flex').length === 0) {
+  if (noMsg && list && list.children.length === 0) {
     noMsg.style.display = 'block';
   }
 }
@@ -837,6 +839,11 @@ async function saveDriveFoldersToWorker() {
 
   const resultEl = document.getElementById('workerSyncResult');
   try {
+    if (window.CLOUD_BACKGROUND_JOBS && document.getElementById('driveFoldersList')?.dataset.loaded !== 'true') {
+      await loadDriveFolders();
+      throw new Error('בדוק את רשימת התיקיות ולחץ שוב על שמירה.');
+    }
+    if (folders.some(folder => !parseDriveFolderId(folder.url))) throw new Error('בדוק את קישורי התיקיות לפני השמירה.');
     const previous = getDriveAutoSyncSettings();
     const settings = {
       folders,

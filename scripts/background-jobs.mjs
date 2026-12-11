@@ -137,7 +137,7 @@ export async function runBackgroundJobs({ apiOrigin = process.env.GALLERY_API_OR
     let driveAccessToken;
     const driveRequest = async path => {
         const response = await fetch(`https://www.googleapis.com/drive/v3/${path}`, { headers: { Authorization: `Bearer ${driveAccessToken}` }, signal: AbortSignal.timeout(90000) });
-        if (!response.ok) throw new Error(`drive_${response.status}`);
+        if (!response.ok) throw Object.assign(new Error(`drive_${response.status}`), { status: response.status });
         return response;
     };
     const syncDrive = async (records, folders) => {
@@ -170,7 +170,17 @@ export async function runBackgroundJobs({ apiOrigin = process.env.GALLERY_API_OR
             }
             const params = new URLSearchParams({ q: `'${folder.id}' in parents and trashed = false`, fields: 'nextPageToken,files(id,name,mimeType,modifiedTime,size,imageMediaMetadata(time))', pageSize: '100', orderBy: 'folder,name', supportsAllDrives: 'true', includeItemsFromAllDrives: 'true' });
             if (folder.pageToken) params.set('pageToken', folder.pageToken);
-            const batch = await (await driveRequest(`files?${params}`)).json();
+            let batch;
+            try {
+                batch = await (await driveRequest(`files?${params}`)).json();
+            } catch (error) {
+                if (error.status !== 400 || !folder.pageToken) throw error;
+                // Drive page tokens expire between scheduled runs. A fresh scan reuses file IDs.
+                params.delete('pageToken');
+                batch = await (await driveRequest(`files?${params}`)).json();
+                folder.pageToken = '';
+                folder.offset = 0;
+            }
             const files = batch.files || [];
             for (let i = folder.offset || 0; i < files.length; i++) {
                 if (Date.now() >= driveDeadline || added >= 30) { folder.offset = i; break; }
