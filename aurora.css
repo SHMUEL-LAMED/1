@@ -197,3 +197,56 @@
   .video-maker-stage-empty :is(i, svg),
   #videoMakerModal[data-mode="recording"] .video-maker-stage::after { animation: none !important; }
 }
+
+/* Gallery entrance and album shelves */
+.archive-window, .archive-art { position: relative; isolation: isolate; overflow: hidden; border-radius: 18px; }
+.archive-art {
+  display: grid; place-items: center;
+  background: radial-gradient(ellipse at 36% 20%, #39746b, transparent 62%), linear-gradient(145deg,#193937,#092223 75%);
+}
+.archive-art::before, .archive-art::after {
+  content: ""; position: absolute; width: 78%; aspect-ratio: 1;
+  border: 1px solid #c9b67958; border-radius: 50%;
+  box-shadow: 0 0 0 12px #092623, 0 0 0 13px #c9b67938, 0 0 0 36px #12332f, 0 0 0 37px #bfb47a33;
+  z-index: -1;
+}
+.archive-art::before { right: -54%; top: -35%; }
+.archive-art::after { left: -62%; bottom: -65%; }
+.album-stack { position: relative; inline-size: min(45%,190px); aspect-ratio: .77; transform: rotate(-8deg); }
+.album-stack i { position: absolute; inset: 0; border-radius: 4px 10px 10px 4px; border: 1px solid #d2b473; background: #bcaa7b; transform: translate(18%,6%) rotate(14deg); box-shadow: 0 8px 20px #04151166; }
+.album-stack i:nth-child(2) { background: #784e43; transform: translate(10%,2%) rotate(7deg); }
+.album-stack i:last-child { transform: none; display: grid; place-items: center; background: linear-gradient(90deg,#112c2b 5%,#466059 6%,#213f3a 9%,#183630); }
+.album-stack i:last-child::before { content: ""; position: absolute; inset: 7% 8% 7% 13%; border: 3px double #cfb880; border-radius: 44% 44% 3px 3px; }
+.album-stack b { color: #f3dba3; font: 500 clamp(17px,2.4vw,32px)/1.2 var(--font-serif); }
+.archive-window > .archive-art { position: absolute; inset: 0; }
+.archive-window:has(.hero-mosaic:not(:empty)) .archive-art { display: none; }
+.archive-window .hero-mosaic:empty { background: transparent; }
+.home-intro { border-radius: 22px; background: linear-gradient(112deg,#153a37,#0c292a 68%); border-color: #42615a; }
+.home-intro .entry-title { color: #fff8e9; font-size: clamp(40px,5.5vw,86px); line-height: .98; }
+.home-intro .entry-title strong { color: #eac88a; display: block; }
+.home-intro .entry-eyebrow, .home-intro .entry-lede { color: #d3e1d8; }
+.home-intro .entry-door, .gate .gate-login { background: #f1d292; border-color: #d2b47d; color: #162f2d; }
+.home-intro .stat-chip { background: transparent; border-color: #73877c; box-shadow: none; }
+.home-intro .stat-chip dt, .home-intro .stat-chip dd { color: #f2ead7; }
+.gate > .archive-art { inline-size: 100%; height: 135px; }
+.gate .album-stack { width: 75px; }
+.gate .album-stack b { font-size: 13px; }
+.gate .gate-mark { display: none; }
+body .gate { border-radius: 21px; box-shadow: 0 20px 70px #091c201c; }
+@media(min-width: 850px) {
+  body .gate { max-inline-size: 880px; padding-inline: 30px calc(35% + 12px); padding-inline-end: min(36vw,350px); min-height: 410px; justify-content:center; }
+  .gate > .archive-art { position:absolute; inset-block: 10px; inset-inline-end: 10px; width: 35%; height: auto; }
+  .gate .album-stack { width: 49%; }
+  .gate .album-stack b { font-size: 22px; }
+}
+.collections-deck, .gallery-toolbar { background: var(--surface); border: 1px solid var(--line); border-radius: 18px; padding: clamp(12px,1.5vw,22px); }
+.event-finder { display:flex; align-items:center; gap:8px; margin-block:12px; color:var(--ink-2); }
+.event-finder svg { width:18px; flex:none; }
+.event-finder input { width:100%; min-width:0; }
+#eventMatches { display:grid; gap:4px; }
+#eventMatches button { padding:10px; text-align:start; border-radius:8px; background:var(--surface-2); color:var(--ink-1); }
+#eventMatches button:hover { background:var(--accent-tint-2); }
+#folderList[hidden], #eventMatches[hidden] { display:none; }
+body.archive-wide:not(.gallery-locked) .gallery-layout { grid-template-areas:"stage"; grid-template-columns:minmax(0,1fr); }
+.archive-wide :is(.home-intro,.folder-rail,.gallery-timeline) { display:none; }
+#archiveFocus[aria-pressed="true"] { background:var(--accent-tint-2); color:var(--accent-ink); }

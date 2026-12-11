@@ -1,3 +1,4 @@
+import { foldHebrew } from './search-suggest.js';
 import { uploadToDrive, driveUploadButton, DRIVE_UPLOAD_ICON, DRIVE_UPLOAD_BUTTON_STYLE } from './drive-upload.js';
 // gallery.js — הצגת הגלריה, מדיה, ניווט ותיקיות
 // נוצר מפיצול index.html למודולים נפרדים; הלוגיקה זהה למקור.
@@ -1747,6 +1748,45 @@ function loadFolderPreviewFrames(folderId) {
     return folderPreviewLoads.get(id);
 }
 
+function filterArchiveEvents() {
+    const input = document.getElementById('eventFinder');
+    const results = document.getElementById('eventMatches');
+    const list = document.getElementById('folderList');
+    if (!input || !results || !list) return;
+    const words = foldHebrew(input.value).split(/\s+/).filter(Boolean);
+    results.hidden = !words.length;
+    list.hidden = Boolean(words.length);
+    results.replaceChildren();
+    if (!words.length) return;
+    const tree = currentFolderTree();
+    for (const [id, folder] of tree.byId) {
+        const names = tree.ancestorsOf(id).map(parent => tree.get(parent).name);
+        const path = [...names, folder.name].join(' › ');
+        const foldedPath = foldHebrew(path);
+        if (!words.every(word => foldedPath.includes(word))) continue;
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.textContent = path;
+        button.onclick = () => {
+            input.value = '';
+            filterArchiveEvents();
+            setActiveFolder(id);
+            document.getElementById('searchInput')?.focus();
+        };
+        results.append(button);
+    }
+    if (!results.childElementCount) results.textContent = 'לא נמצאו תיקיות מתאימות';
+}
+
+document.getElementById('eventFinder')?.addEventListener('input', filterArchiveEvents);
+const focusButton = document.getElementById('archiveFocus');
+focusButton?.addEventListener('click', () => {
+    const active = document.body.classList.toggle('archive-wide');
+    focusButton.setAttribute('aria-pressed', String(active));
+    focusButton.querySelector('span').textContent = active ? 'חזרה לתיקיות' : 'מצב צפייה רחב';
+    focusButton.scrollIntoView({ block: 'nearest' });
+});
+
 window._doRenderFolders = function() {
     if (typeof window.updateAdminOverview === 'function') window.updateAdminOverview();
     const folderList = document.getElementById('folderList'); if (!folderList) return;
@@ -1822,6 +1862,7 @@ window._doRenderFolders = function() {
             </article>`);
     });
     folderList.innerHTML = folderParts.join('');
+    filterArchiveEvents();
     window.scheduleIconRefresh(folderList);
     renderFolderContext();
     syncManualSortOption();

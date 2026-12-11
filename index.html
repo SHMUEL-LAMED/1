@@ -182,7 +182,7 @@
             </div>
             <!-- פסיפס הרגעים האחרונים. gallery.js ממלא אותו מהתמונות החדשות;
                  גובהו קבוע, וכשהוא ריק הוא משטח שקוע באותה מידה. -->
-            <div id="heroMosaic" class="hero-mosaic" aria-hidden="true"></div>
+            <div class="archive-window"><div class="archive-art" aria-hidden="true"><div class="album-stack"><i></i><i></i><i><b>שמחת התורה</b></i></div></div><div id="heroMosaic" class="hero-mosaic" aria-hidden="true"></div></div>
         </section>
 
         <!-- ---------- רשימת התיקיות ---------- -->
@@ -203,6 +203,8 @@
                         <div class="collections-stat"><strong id="folderMediaCount">0</strong><span>פריטים</span></div>
                     </div>
                 </header>
+                <label class="event-finder"><i data-lucide="search" aria-hidden="true"></i><input id="eventFinder" type="search" aria-label="חיפוש אירוע או תיקייה" placeholder="חפש אירוע או תיקייה" autocomplete="off"></label>
+                <div id="eventMatches" hidden></div>
                 <nav id="folderList" class="collections-grid" aria-label="בחירת תיקייה"></nav>
             </div>
         </aside>
@@ -238,6 +240,7 @@
                                 (access-request.js): שם מלא אמיתי הוא חובה.
                    pending / blocked — הבקשה נשלחה וממתינה, או שהחשבון נחסם. -->
             <div id="galleryAccessGate" class="hidden gate" data-gate-state="signed-out" aria-labelledby="galleryAccessGateTitle">
+                <div class="archive-art" aria-hidden="true"><div class="album-stack"><i></i><i></i><i><b>שמחת התורה</b></i></div></div>
                 <span class="gate-mark" aria-hidden="true"><i data-lucide="lock-keyhole" class="w-6 h-6"></i></span>
                 <p class="gate-chip" id="galleryAccessGateChip">אין גישה</p>
                 <h2 id="galleryAccessGateTitle" class="gate-title">אין לך גישה לגלריה</h2>
@@ -391,6 +394,7 @@
                 <!-- הכלים: חיפוש חכם ואנשים, ואחריהם מצגת, מסך גדול, פריט אקראי ובחירה
                      מרובה. בטלפון השורה נגללת לרוחב בתוך עצמה בלבד. -->
                 <div class="toolbar-actions">
+                    <button type="button" id="archiveFocus" class="tool-button" aria-pressed="false"><i data-lucide="expand" aria-hidden="true"></i><span>מצב צפייה רחב</span></button>
                     <div class="toolbar-cluster" role="group" aria-label="חיפוש חכם ואנשים">
                         <button type="button" onclick="openFaceSearchModal()" title="חיפוש תמונות לפי פנים" class="tool-button is-accent">
                             <i data-lucide="scan-face" class="w-4 h-4"></i><span>חיפוש פנים ב־AI</span>
