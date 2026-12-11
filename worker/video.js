@@ -1,3 +1,4 @@
+import { dispatchGalleryWorkflow } from './workflow-dispatch.js';
 // יצירת סרטון בענן: התור ב-Worker, והעיבוד ב-GitHub Actions (video-render.yml).
 //
 // הצופה שולח את הבקשה (התמונות, האפשרויות ומוזיקה אופציונלית) ויכול לסגור את
@@ -129,20 +130,6 @@ async function existingApprovedIds(env, ids) {
 }
 
 // אם הוגדר אסימון GitHub, ה-workflow מתחיל מיד; אחרת התזמון (כל כמה דקות) אוסף את הבקשה.
-async function dispatchRenderWorkflow(env) {
-  const token = String(env.GITHUB_VIDEO_DISPATCH_TOKEN || "");
-  if (!token) return false;
-  try {
-    const response = await fetch("https://api.github.com/repos/SHMUEL-LAMED/1/actions/workflows/video-render.yml/dispatches", {
-      method: "POST",
-      headers: { Authorization: `Bearer ${token}`, Accept: "application/vnd.github+json", "User-Agent": "simchas-gallery-worker", "Content-Type": "application/json" },
-      body: JSON.stringify({ ref: "main" }),
-      signal: AbortSignal.timeout(10000)
-    });
-    return response.status === 204;
-  } catch { return false; }
-}
-
 async function createVideoJob(request, env, ctx) {
   const actor = await requireUser(request, env);
   if (backgroundActors.has(request)) throw apiError("פעולה זו מיועדת למשתמשים.", 403, "video_scope_denied");
@@ -188,7 +175,7 @@ async function createVideoJob(request, env, ctx) {
     updatedAt: now
   };
   await saveJob(env, id, job, actor.uid);
-  const dispatch = dispatchRenderWorkflow(env);
+  const dispatch = dispatchGalleryWorkflow(env, 'video-render.yml');
   if (ctx?.waitUntil) ctx.waitUntil(dispatch); else await dispatch;
   return json(request, { success: true, job: publicVideoJob(id, job), skipped: requested.length - imageIds.length });
 }

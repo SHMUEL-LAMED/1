@@ -144,7 +144,7 @@ export async function runBackgroundJobs({ apiOrigin = process.env.GALLERY_API_OR
         const foldersById = new Map(folders.map(folder => [folder.id, folder]));
         if (!config.enabled.drive) return;
         const interval = config.intervalMinutes * 60000;
-        if (!cursor.drive && cursor.lastDriveAt && Date.now() - cursor.lastDriveAt < interval) return;
+        if (process.env.GITHUB_EVENT_NAME !== 'workflow_dispatch' && !cursor.drive && cursor.lastDriveAt && Date.now() - cursor.lastDriveAt < interval) return;
         const connection = await post('/background/drive-token', {});
         if (!connection.connected) { jobs.drive.message = 'נדרש חיבור Google Drive קבוע בחשבון מנהל'; return; }
         driveAccessToken = connection.accessToken;

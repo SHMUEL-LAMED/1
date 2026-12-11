@@ -1,3 +1,4 @@
+import { dispatchGalleryWorkflow } from './workflow-dispatch.js';
 // משימות רקע מ-GitHub Actions (OIDC).
 import {
   GEMINI_VISION_MODEL,
@@ -151,6 +152,22 @@ async function authorizeBackgroundRequest(request, env, path) {
   const actor = { uid: "background-worker", email: "background@internal.invalid", role: "admin", status: "approved", initialAdmin: false, idToken: token,
     account: { localId: "background-worker", email: "background@internal.invalid", displayName: "תהליך רקע בענן" } };
   backgroundActors.set(request, actor);
+}
+
+export async function runScheduledBackground(env) {
+  if (env.ENVIRONMENT !== 'production') return;
+  const config = await readBackgroundConfig(env);
+  if (!Object.values(config.enabled).some(Boolean)) return;
+  const state = parseDocumentData(await readGalleryDocumentRow(env, 'systemMeta', 'backgroundState'));
+  if (Date.now() - Number(state.updatedAt || 0) < config.intervalMinutes * 60000) return;
+  if (!await dispatchGalleryWorkflow(env, 'background-jobs.yml')) throw new Error('background_dispatch_failed');
+}
+
+export async function startBackgroundNow(request, env) {
+  const actor = await requireUser(request, env, ['admin', 'super_admin']);
+  await consumeRateLimit(env, 'background-start:' + actor.uid, 4, 600000, 'כבר נשלחו כמה בקשות. נסה שוב בהמשך.', 'background_start_limit');
+  if (!await dispatchGalleryWorkflow(env, 'background-jobs.yml')) throw apiError('בקשת ההפעלה לא התקבלה ב-GitHub.', 503, 'background_dispatch_failed');
+  return json(request, { success: true });
 }
 
 async function backgroundConfig(request, env) {

@@ -19,6 +19,8 @@ import {
   establishGoogleSession
 } from "./worker/auth.js";
 import {
+  runScheduledBackground,
+  startBackgroundNow,
   authorizeBackgroundRequest,
   backgroundAiCheck,
   backgroundConfig,
@@ -177,6 +179,7 @@ export function unwrapGalleryProxy(request, env) {
 }
 
 export default {
+  async scheduled(event, env) { await runScheduledBackground(env); },
   async fetch(request, env, ctx) {
     const proxy = unwrapGalleryProxy(request, env);
     if (proxy.response) return proxy.response;
@@ -206,6 +209,7 @@ export default {
       const url = new URL(request.url);
       if (request.method === "POST" && url.pathname === "/background/session") return await backgroundSession(request, env);
       await authorizeBackgroundRequest(request, env, url.pathname);
+      if (request.method === "POST" && url.pathname === "/background/start") return await startBackgroundNow(request, env);
       if (["GET", "PUT"].includes(request.method) && url.pathname === "/background/config") return await backgroundConfig(request, env);
       if (["GET", "POST"].includes(request.method) && url.pathname === "/background/status") return await backgroundStatus(request, env);
       if (request.method === "POST" && url.pathname === "/background/ai-check") return await backgroundAiCheck(request, env);

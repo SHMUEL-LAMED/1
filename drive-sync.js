@@ -863,7 +863,14 @@ async function saveDriveFoldersToWorker() {
 }
 
 async function syncNowFromWorker() {
-  if (window.CLOUD_BACKGROUND_JOBS) return window.setCloudBackgroundJob("drive", true);
+  if (window.CLOUD_BACKGROUND_JOBS) {
+    try {
+      await window.r2Request('/background/config', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ enabled: { drive: true } }) });
+      await window.r2Request('/background/start', { method: 'POST' });
+      window.showNotification('בקשת הסנכרון התקבלה בענן.', true);
+    } catch (error) { window.showNotification(error.message, false); }
+    return;
+  }
   const resultEl = document.getElementById('workerSyncResult');
   const btn = document.getElementById('workerSyncBtn');
   if (btn) { btn.disabled = true; btn.textContent = '⏳ מסנכרן...'; }
