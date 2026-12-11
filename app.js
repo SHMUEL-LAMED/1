@@ -48,7 +48,7 @@ window.CLOUD_BACKGROUND_JOBS = true;
 // גרסת האתר, כפי שהיא מצורפת לכל דיווח שגיאה. אין לקוד גישה ל-git, ולכן
 // הערך חייב להיות זהה ל-CACHE_VERSION שב-sw.js ולעלות יחד איתו בכל פריסה;
 // error-monitor.test.mjs נועל את ההתאמה בין השניים.
-const SITE_VERSION = 'v82';
+const SITE_VERSION = 'v83';
 window.SITE_VERSION = SITE_VERSION;
 
 // מודולים שנקודות הכניסה שלהם נמצאות כולן מאחורי פעולה מפורשת של המשתמש
@@ -251,7 +251,46 @@ function isVideoRecord(record) {
 }
 
 // פונקציית שגיאה מובנית המציגה תמונה חלופית אסתטית במידה והקישור נשבר
+// כניסה ראשונה: ה-Service Worker עוד לא שולט בדף, ולכן התמונות ירדו בדרך
+// הרגילה ולא כטקסט מעורבל (ראו "תמונות כטקסט מעורבל" ב-sw.js), ונטפרי עלול
+// לחסום אותן. תמונה שנכשלה כך מחכה ל-Service Worker — הרישום מוקדם כאן ולא
+// מחכה לשקט בדף — ונטענת שוב פעם אחת דרכו.
+let mediaWorkerControl = null;
+function whenMediaWorkerControls() {
+    const container = navigator.serviceWorker;
+    if (!container || container.controller) return null;
+    if (!mediaWorkerControl) {
+        mediaWorkerControl = new Promise(resolve => {
+            const timer = setTimeout(() => resolve(false), 20000);
+            container.addEventListener('controllerchange', () => { clearTimeout(timer); resolve(true); }, { once: true });
+            container.register('./sw.js').catch(() => { clearTimeout(timer); resolve(false); });
+        });
+    }
+    return mediaWorkerControl;
+}
+
+function retryImageThroughMediaWorker(imgElement) {
+    if (imgElement.dataset?.mediaWorkerRetry) return false;
+    const waiting = whenMediaWorkerControls();
+    if (!waiting) return false;
+    imgElement.dataset.mediaWorkerRetry = '1';
+    waiting.then(controlled => {
+        if (!imgElement.isConnected) return;
+        if (!controlled) { handleImageError(imgElement); return; }
+        // הצבה מחדש של אותן כתובות שולחת בקשה חדשה, והפעם דרך ה-Service Worker.
+        if (imgElement.parentElement?.tagName === 'PICTURE') {
+            imgElement.parentElement.querySelectorAll('source[srcset]').forEach(source => source.setAttribute('srcset', source.getAttribute('srcset')));
+        }
+        const srcset = imgElement.getAttribute('srcset');
+        if (srcset) imgElement.setAttribute('srcset', srcset);
+        const src = imgElement.getAttribute('src');
+        if (src) imgElement.setAttribute('src', src);
+    });
+    return true;
+}
+
 function handleImageError(imgElement) {
+    if (retryImageThroughMediaWorker(imgElement)) return;
     // תצוגה מקדימה שלא נטענה (למשל קובץ שנמחק) נופלת קודם אל המקור,
     // ורק אם גם הוא נכשל — אל ממלא המקום.
     const fallbackSrc = imgElement.dataset?.fallbackSrc;

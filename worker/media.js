@@ -668,8 +668,44 @@ async function deleteStreamVideoForDeletedMedia(env, key) {
   }
 }
 
-async function serveImage(request, env, pathname) {
+// מצב טקסט (b64=1), כמו בצ'אט: נטפרי חוסם או מעכב תמונות ווידאו שמגיעים
+// מהרשת, אבל מעביר טקסט. לכן הקובץ יורד בחלקים של JSON עם base64, וכל בייט
+// עובר XOR עם מפתח לפי מיקומו בקובץ, כך שהטקסט לא מזוהה כתמונה או כווידאו.
+// ה-Service Worker של האתר (sw.js) מבקש את החלקים, מחזיר את הבייטים לקדמותם
+// ומגיש לדף תמונה רגילה. אותה פעולה בשני הכיוונים.
+const MEDIA_TEXT_STEP = 2 * 1024 * 1024;
+
+function maskMediaBytes(bytes, start) {
+  for (let index = 0; index < bytes.length; index += 1) {
+    bytes[index] ^= ((start + index) * 13 + 91) & 255;
+  }
+  return bytes;
+}
+
+function bytesToBase64(bytes) {
+  if (typeof bytes.toBase64 === "function") return bytes.toBase64();
+  let binary = "";
+  for (let offset = 0; offset < bytes.length; offset += 0x8000) {
+    binary += String.fromCharCode.apply(null, bytes.subarray(offset, offset + 0x8000));
+  }
+  return btoa(binary);
+}
+
+// הטווח של חלק במצב טקסט: מהפרמטר range (כמו כותרת Range), ולכל היותר 2MB.
+function mediaTextRange(value, size) {
+  const match = String(value || "bytes=0-").match(/^bytes=(\d+)-(\d*)$/i);
+  if (!match) return null;
+  const start = Number(match[1]);
+  const requestedEnd = match[2] ? Number(match[2]) : start + MEDIA_TEXT_STEP - 1;
+  if (!Number.isSafeInteger(start) || !Number.isSafeInteger(requestedEnd) || requestedEnd < start) return null;
+  if (start >= size) return { offset: start, length: 0, total: size };
+  const end = Math.min(requestedEnd, start + MEDIA_TEXT_STEP - 1, size - 1);
+  return { offset: start, length: end - start + 1, total: size };
+}
+
+async function serveImage(request, env, pathname, url = null) {
   assertPublicMediaPath(pathname);
+  const textMode = url?.searchParams?.get("b64") === "1";
   const key = decodeObjectKey(pathname, "/media/");
   let pathActor = null;
 
@@ -689,10 +725,20 @@ async function serveImage(request, env, pathname) {
     }
   }
 
-  const rangeHeader = request.headers.get("Range");
-  const objectHead = rangeHeader ? await env.GALLERY_BUCKET.head(key) : null;
+  const rangeHeader = textMode ? null : request.headers.get("Range");
+  const objectHead = (rangeHeader || textMode) ? await env.GALLERY_BUCKET.head(key) : null;
   let requestedRange = null;
-  if (rangeHeader && objectHead) {
+  if (textMode) {
+    if (!objectHead) throw apiError("קובץ המדיה לא נמצא.", 404, "not_found");
+    requestedRange = mediaTextRange(url.searchParams.get("range"), objectHead.size);
+    if (!requestedRange) throw apiError("טווח לא תקין.", 400, "invalid_range");
+    if (!requestedRange.length) {
+      return new Response(JSON.stringify({ error: "range_not_satisfiable", total: requestedRange.total }), {
+        status: 416,
+        headers: { ...corsHeaders(request), "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" }
+      });
+    }
+  } else if (rangeHeader && objectHead) {
     const match = rangeHeader.match(/^bytes=(\d*)-(\d*)$/i);
     if (match) {
       const size = objectHead.size;
@@ -733,6 +779,35 @@ async function serveImage(request, env, pathname) {
     }
   }
 
+  // המטמון כמו בהגשה הרגילה: תצוגה מקדימה לשנה, מקור מאושר לשעה, השאר לא נשמר.
+  const cacheControl = variantPublic
+    ? "public, max-age=31536000, immutable"
+    : (key.startsWith("approved/") && !isChatAttachment
+      ? "public, max-age=3600, s-maxage=86400"
+      : "private, no-store");
+
+  if (textMode) {
+    const typeHeaders = new Headers();
+    object.writeHttpMetadata(typeHeaders);
+    const bytes = new Uint8Array(await new Response(object.body).arrayBuffer());
+    const payload = {
+      data: bytesToBase64(maskMediaBytes(bytes, requestedRange.offset)),
+      x: 1,
+      start: requestedRange.offset,
+      size: bytes.length,
+      total: requestedRange.total,
+      type: typeHeaders.get("Content-Type") || "application/octet-stream"
+    };
+    return new Response(JSON.stringify(payload), {
+      headers: {
+        ...corsHeaders(request),
+        "Content-Type": "application/json; charset=utf-8",
+        "Cache-Control": cacheControl,
+        "X-Content-Type-Options": "nosniff"
+      }
+    });
+  }
+
   const headers = new Headers(corsHeaders(request));
   object.writeHttpMetadata(headers);
   headers.set("ETag", object.httpEtag);
@@ -750,14 +825,7 @@ async function serveImage(request, env, pathname) {
   }
   // המפתח של תצוגה מקדימה אינו משתנה והתוכן שלה נכתב פעם אחת, ולכן היא
   // נשמרת במטמון לשנה; המקור נשאר עם המטמון הקצר שלו.
-  headers.set(
-    "Cache-Control",
-    variantPublic
-      ? "public, max-age=31536000, immutable"
-      : (key.startsWith("approved/") && !isChatAttachment
-        ? "public, max-age=3600, s-maxage=86400"
-        : "private, no-store")
-  );
+  headers.set("Cache-Control", cacheControl);
   return new Response(object.body, { headers, status: requestedRange ? 206 : 200 });
 }
 

@@ -1,6 +1,6 @@
 // מעטפת האפליקציה והסמל נשמרים לעבודה מהירה וגם במצב לא מקוון.
 // שם המטמון נושא מספר גרסה; העלאת המספר מפילה את הגרסאות הישנות ב-activate.
-const CACHE_VERSION = "v82";
+const CACHE_VERSION = "v83";
 const CACHE_NAME = `simchat-gallery-shell-${CACHE_VERSION}`;
 const CACHE_PREFIX = "simchat-gallery-shell-";
 
@@ -107,6 +107,170 @@ const FACE_CACHE_PREFIX = "simchat-gallery-face-";
 
 const STATIC_DESTINATIONS = new Set(["style", "script", "image", "font", "manifest"]);
 
+// ---------------------------------------------------------------------------
+// תמונות כטקסט מעורבל — אותו מנגנון של הצ'אט.
+// נטפרי חוסם או מעכב תמונות ווידאו שמגיעים מהרשת, אבל מעביר טקסט. לכן כל
+// קובץ מדיה של ה-Worker (/media/...) לא יורד כקובץ תמונה: ה-Service Worker
+// מבקש אותו כחלקים של JSON עם base64 (‎?b64=1, ‏2MB כל חלק, 4 במקביל, עד 5
+// ניסיונות לחלק, וחלק שנתקע מבוטל אחרי 30 שניות). כל בייט עבר בשרת XOR עם
+// מפתח לפי מיקומו, כך שהטקסט לא מזוהה כתמונה; כאן הבייטים חוזרים לקדמותם
+// והדף מקבל תמונה רגילה. ה-<img>, ה-srcset וה-<picture> שבאתר לא השתנו.
+// ---------------------------------------------------------------------------
+const MEDIA_TEXT_STEP = 2 * 1024 * 1024;
+const MEDIA_TEXT_PARALLEL = 4;
+const MEDIA_TEXT_WAIT_MS = 30000;
+const MEDIA_TEXT_TRIES = 5;
+// ה-Worker של הייצור ושל הניסוי (גם בחשבון הישן וגם בחשבון בתשלום).
+const MEDIA_TEXT_HOST = /^simchas-gallery-api(?:-staging)?\.[a-z0-9-]+\.workers\.dev$/i;
+// נתיבים תחת /media/ שאינם קובץ מדיה: בדיקת בייטים וסטטיסטיקת התצוגות.
+const MEDIA_TEXT_EXCLUDED = /^\/media\/(?:probe\/|variants\/stats$|variants$|taken-at$)/i;
+
+function isMediaTextRequest(request, url) {
+  if (request.method !== "GET") return false;
+  if (!MEDIA_TEXT_HOST.test(url.hostname)) return false;
+  if (!url.pathname.startsWith("/media/") || MEDIA_TEXT_EXCLUDED.test(url.pathname)) return false;
+  return !url.searchParams.has("b64");
+}
+
+const mediaMaskKey = index => (index * 13 + 91) & 255;
+function unmaskMediaBytes(bytes, start) {
+  for (let index = 0; index < bytes.length; index += 1) bytes[index] ^= mediaMaskKey(start + index);
+  return bytes;
+}
+
+function base64ToBytes(text) {
+  if (typeof Uint8Array.fromBase64 === "function") return Uint8Array.fromBase64(text);
+  const binary = atob(text);
+  const bytes = new Uint8Array(binary.length);
+  for (let index = 0; index < binary.length; index += 1) bytes[index] = binary.charCodeAt(index);
+  return bytes;
+}
+
+function mediaPartBytes(part) {
+  const bytes = base64ToBytes(part.data || "");
+  return part.x ? unmaskMediaBytes(bytes, Number(part.start) || 0) : bytes;
+}
+
+// השרת עדיין לא תומך במצב הטקסט (למשל לפני פריסת ה-Worker): חוזרים להורדה הרגילה.
+class MediaTextUnsupported extends Error {}
+
+function mediaTextUrl(url, start, end) {
+  const target = new URL(url.href);
+  target.searchParams.set("b64", "1");
+  target.searchParams.set("range", `bytes=${start}-${end}`);
+  return target.href;
+}
+
+function mediaTextHeaders(request) {
+  const headers = {};
+  const authorization = request.headers.get("Authorization");
+  if (authorization) headers.Authorization = authorization;
+  return headers;
+}
+
+const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+
+// חלק אחד. null = הטווח מעבר לסוף הקובץ (416).
+async function fetchMediaTextPart(request, url, start, end) {
+  let lastError = null;
+  for (let attempt = 0; attempt < MEDIA_TEXT_TRIES; attempt += 1) {
+    if (attempt) await wait(700 * attempt);
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), MEDIA_TEXT_WAIT_MS);
+    try {
+      const response = await fetch(mediaTextUrl(url, start, end), {
+        headers: mediaTextHeaders(request),
+        mode: "cors",
+        credentials: "omit",
+        signal: controller.signal
+      });
+      if (response.status === 416) return null;
+      const json = (response.headers.get("content-type") || "").includes("json");
+      if (response.ok && !json) throw new MediaTextUnsupported("text mode unsupported");
+      if (!response.ok) {
+        lastError = new Error(`media text part failed (${response.status})`);
+        if (response.status < 500) break;
+        continue;
+      }
+      const part = await response.json();
+      if (typeof part.data !== "string") throw new MediaTextUnsupported("text mode unsupported");
+      return part;
+    } catch (error) {
+      if (error instanceof MediaTextUnsupported) throw error;
+      lastError = error;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+  throw lastError || new Error("media text part failed");
+}
+
+function mediaHeaders(type, length) {
+  return {
+    "Content-Type": type || "application/octet-stream",
+    "Content-Length": String(length),
+    "Accept-Ranges": "bytes",
+    "Cache-Control": "no-store"
+  };
+}
+
+// בקשה עם Range (נגן הווידאו): חלק אחד, ותשובת 206 כמו מהשרת.
+async function mediaTextRangeResponse(request, url, rangeHeader) {
+  const match = /^bytes=(\d+)-(\d*)$/i.exec(rangeHeader.trim());
+  if (!match) return null;
+  const start = Number(match[1]);
+  const end = match[2] ? Math.min(Number(match[2]), start + MEDIA_TEXT_STEP - 1) : start + MEDIA_TEXT_STEP - 1;
+  const part = await fetchMediaTextPart(request, url, start, end);
+  if (!part) return new Response(null, { status: 416 });
+  const bytes = mediaPartBytes(part);
+  const total = Number(part.total) || bytes.length;
+  return new Response(bytes, {
+    status: 206,
+    headers: {
+      ...mediaHeaders(part.type, bytes.length),
+      "Content-Range": `bytes ${start}-${start + bytes.length - 1}/${total}`
+    }
+  });
+}
+
+// הקובץ כולו: החלק הראשון, ואחריו שאר החלקים 4 במקביל, כל חלק במקומו.
+async function mediaTextFullResponse(request, url) {
+  const first = await fetchMediaTextPart(request, url, 0, MEDIA_TEXT_STEP - 1);
+  if (!first) return new Response(new Uint8Array(0), { headers: mediaHeaders("application/octet-stream", 0) });
+  const total = Number(first.total) || Number(first.size) || 0;
+  const offsets = [];
+  for (let offset = MEDIA_TEXT_STEP; offset < total; offset += MEDIA_TEXT_STEP) offsets.push(offset);
+  const rest = new Array(offsets.length);
+  let next = 0;
+  await Promise.all(Array.from({ length: Math.min(MEDIA_TEXT_PARALLEL, offsets.length) }, async () => {
+    while (next < offsets.length) {
+      const index = next;
+      next += 1;
+      const part = await fetchMediaTextPart(request, url, offsets[index], offsets[index] + MEDIA_TEXT_STEP - 1);
+      rest[index] = part ? mediaPartBytes(part) : new Uint8Array(0);
+    }
+  }));
+  const blob = new Blob([mediaPartBytes(first), ...rest], { type: first.type || "application/octet-stream" });
+  return new Response(blob, { status: 200, headers: mediaHeaders(blob.type, blob.size) });
+}
+
+async function mediaTextResponse(request, url) {
+  const isImage = request.destination === "image";
+  try {
+    const rangeHeader = request.headers.get("Range");
+    if (rangeHeader) {
+      const ranged = await mediaTextRangeResponse(request, url, rangeHeader);
+      if (ranged) return ranged;
+    }
+    return await mediaTextFullResponse(request, url);
+  } catch (error) {
+    // תמונה לעולם לא יורדת כקובץ תמונה מהרשת, אלא אם השרת עוד לא תומך במצב
+    // הטקסט. וידאו והורדות חוזרים להורדה הרגילה כגיבוי.
+    if (error instanceof MediaTextUnsupported || !isImage) return fetch(request);
+    return Response.error();
+  }
+}
+
 // כל דף נשמר תחת הכתובת שלו. ניווט לשורש נחשב לדף הגלריה.
 function navigationCacheKey(url) {
   const page = url.pathname.split("/").pop();
@@ -188,6 +352,12 @@ self.addEventListener("fetch", event => {
   if (request.method !== "GET") return;
 
   const url = new URL(request.url);
+
+  // קובצי המדיה של ה-Worker יורדים כטקסט מעורבל (ראו למעלה).
+  if (isMediaTextRequest(request, url)) {
+    event.respondWith(mediaTextResponse(request, url));
+    return;
+  }
 
   // סימון הגרסה של האתר נקרא תמיד מהרשת: הוא הדרך לגלות שעלתה פריסה חדשה.
   if (/\/version\.json$/i.test(url.pathname)) return;
