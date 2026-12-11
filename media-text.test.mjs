@@ -153,7 +153,14 @@ function imageRequest(url, headers = {}) {
 }
 
 // ה-Worker האמיתי מאחורי ה-fetch של ה-Service Worker.
-const realServer = async href => worker.fetch(new Request(href, { headers: { Origin: ORIGIN } }), environment);
+// הבקשות יוצאות לגשר ב-Supabase, שמעביר אותן ל-Worker כמו שהן.
+const BRIDGE = "https://ydcfafijktzasrkkxyux.supabase.co/functions/v1/gallery-media";
+const realServer = async href => {
+  assert.ok(href.startsWith(BRIDGE), "החלקים יורדים דרך הגשר ולא מ-workers.dev");
+  const target = new URL(API + href.slice(BRIDGE.length).split("?")[0]);
+  target.search = new URL(href).search;
+  return worker.fetch(new Request(target, { headers: { Origin: ORIGIN } }), environment);
+};
 
 test("Service Worker: תמונה של ה-Worker יורדת כטקסט ומוגשת כתמונה שלמה", async () => {
   const bytes = sampleBytes(STEP * 2 + 12345);

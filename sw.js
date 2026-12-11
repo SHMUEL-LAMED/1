@@ -1,6 +1,6 @@
 // מעטפת האפליקציה והסמל נשמרים לעבודה מהירה וגם במצב לא מקוון.
 // שם המטמון נושא מספר גרסה; העלאת המספר מפילה את הגרסאות הישנות ב-activate.
-const CACHE_VERSION = "v83";
+const CACHE_VERSION = "v84";
 const CACHE_NAME = `simchat-gallery-shell-${CACHE_VERSION}`;
 const CACHE_PREFIX = "simchat-gallery-shell-";
 
@@ -154,8 +154,13 @@ function mediaPartBytes(part) {
 // השרת עדיין לא תומך במצב הטקסט (למשל לפני פריסת ה-Worker): חוזרים להורדה הרגילה.
 class MediaTextUnsupported extends Error {}
 
+// החלקים לא יורדים מ-workers.dev (נטפרי חוסם אותו), אלא דרך הגשר ב-Supabase,
+// בדיוק כמו בצ'אט (supabase/functions/gallery-media).
+const MEDIA_TEXT_BRIDGE = "https://ydcfafijktzasrkkxyux.supabase.co/functions/v1/gallery-media";
+
 function mediaTextUrl(url, start, end) {
-  const target = new URL(url.href);
+  const target = new URL(MEDIA_TEXT_BRIDGE + url.pathname);
+  if (/-staging\./i.test(url.hostname)) target.searchParams.set("env", "staging");
   target.searchParams.set("b64", "1");
   target.searchParams.set("range", `bytes=${start}-${end}`);
   return target.href;
