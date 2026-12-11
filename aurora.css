@@ -250,3 +250,50 @@ body .gate { border-radius: 21px; box-shadow: 0 20px 70px #091c201c; }
 body.archive-wide:not(.gallery-locked) .gallery-layout { grid-template-areas:"stage"; grid-template-columns:minmax(0,1fr); }
 .archive-wide :is(.home-intro,.folder-rail,.gallery-timeline) { display:none; }
 #archiveFocus[aria-pressed="true"] { background:var(--accent-tint-2); color:var(--accent-ink); }
+
+/* Photo mounts and archive controls */
+body .gallery-stage .gallery-toolbar {
+  background: linear-gradient(120deg, var(--surface), var(--surface-raised));
+  border-block-start: 3px solid var(--accent);
+  box-shadow: 0 8px 24px -18px var(--ink-2);
+}
+.gallery-toolbar .toolbar-view { gap: 6px; }
+.gallery-toolbar #photographerSelect {
+  border-color: var(--accent);
+  color: var(--accent-ink);
+  font-weight: 700;
+}
+.gallery-toolbar #photographerSelect:has(option:checked:not([value=""])) {
+  background-color: var(--accent-tint-2);
+}
+.gallery-toolbar .toolbar-actions { margin-block-start: 4px; padding-block-start: 12px; }
+.collections-deck .collections-title { font-family: var(--font-serif); }
+.collections-deck .collection-card.is-active {
+  background: var(--accent-tint-2);
+  box-shadow: inset -3px 0 var(--accent);
+}
+#photosGrid .gallery-card {
+  padding: 5px;
+  gap: 0;
+  border: 1px solid var(--line);
+  border-radius: 15px;
+  background: var(--surface-raised);
+  box-shadow: 0 5px 14px -10px rgb(0 0 0 / .35);
+}
+#photosGrid .gallery-media { border-radius: 10px; }
+#photosGrid .gallery-caption { padding: 10px 6px 7px; gap: 3px; }
+#photosGrid .gallery-title { font-weight: 700; }
+#photosGrid[data-density="compact"] .gallery-card { padding: 3px; }
+#photosGrid[data-density="compact"] .gallery-caption { padding: 5px 3px; }
+@media (hover: hover) {
+  #photosGrid .gallery-card:hover { border-color: var(--accent); }
+}
+@media (max-width: 650px) {
+  .gallery-toolbar .toolbar-view > .toolbar-group-label { display: none; }
+  .gallery-toolbar .toolbar-view > select.toolbar-select {
+    flex: 1 1 calc(50% - 6px);
+    width: calc(50% - 6px);
+    min-height: 44px;
+  }
+  #photosGrid .gallery-caption { padding-inline: 3px; }
+}
