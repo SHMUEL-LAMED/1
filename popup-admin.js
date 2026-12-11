@@ -101,15 +101,30 @@ window.savePopupAnnouncement = async function() {
         let r2Key = window.state.popupAnnouncementConfig?.r2Key || '';
 
         if (file) {
-            if (!String(file.type || '').startsWith('image/')) throw new Error('יש לבחור קובץ תמונה תקין.');
+            const type = String(file.type || '').toLowerCase();
+            const isGif = type === 'image/gif' ||
+                ((!type || type === 'application/octet-stream') && /\.gif$/i.test(file.name || ''));
+            if (!isGif && !type.startsWith('image/')) throw new Error('יש לבחור קובץ תמונה תקין.');
             if (file.size > 20 * 1024 * 1024) throw new Error('גודל התמונה חייב להיות עד 20MB.');
-            const compressedDataUrl = await Promise.race([
-                window.compressAndConvertImage(file, 1280, 1280, 0.78),
-                new Promise((_, reject) => setTimeout(() => reject(new Error('הכנת התמונה נתקעה. נסה קובץ JPG או PNG אחר.')), 20000))
-            ]);
-            if (!compressedDataUrl) throw new Error('לא ניתן היה להכין את התמונה להעלאה.');
-            const uploadBlob = window.dataUrlToBlob(compressedDataUrl);
-            if (statusEl) statusEl.textContent = `מעלה תמונה ממוטבת (${Math.max(1, Math.round(uploadBlob.size / 1024))}KB)...`;
+
+            let uploadBlob;
+            if (isGif) {
+                // ציור GIF על canvas משאיר רק פריים אחד. שומרים את הקובץ כולו.
+                const header = await file.slice(0, 6).text();
+                if (header !== 'GIF87a' && header !== 'GIF89a') throw new Error('קובץ ה־GIF אינו תקין.');
+                uploadBlob = type === 'image/gif' ? file : file.slice(0, file.size, 'image/gif');
+            } else {
+                const compressedDataUrl = await Promise.race([
+                    window.compressAndConvertImage(file, 1280, 1280, 0.78),
+                    new Promise((_, reject) => setTimeout(() => reject(new Error('הכנת התמונה נתקעה. נסה קובץ JPG או PNG אחר.')), 20000))
+                ]);
+                if (!compressedDataUrl) throw new Error('לא ניתן היה להכין את התמונה להעלאה.');
+                uploadBlob = window.dataUrlToBlob(compressedDataUrl);
+            }
+            if (statusEl) {
+                const kind = isGif ? 'GIF באנימציה מקורית' : 'תמונה ממוטבת';
+                statusEl.textContent = `מעלה ${kind} (${Math.max(1, Math.round(uploadBlob.size / 1024))}KB)...`;
+            }
             if (saveButton) saveButton.textContent = 'מעלה...';
             const popupId = 'popup_announcement_' + Date.now();
             // תמונת הפופ-אפ מוצגת בגודלה המלא ואינה כרטיס גלריה — בלי תצוגות מקדימות.
