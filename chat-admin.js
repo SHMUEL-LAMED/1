@@ -218,6 +218,7 @@ window.sendAdminBulkMessages = async function(confirmed = false) {
     window.updateAdminMessageCenterUI();
     let succeeded = 0;
     const failed = [];
+    const failedUids = new Set();
     const { mutateConversationMessages } = window.firestoreModules;
 
     for (let index = 0; index < recipients.length; index++) {
@@ -232,12 +233,16 @@ window.sendAdminBulkMessages = async function(confirmed = false) {
         } catch (error) {
             console.error('Admin message send failed:', window.safeRecordId(user.uid), error);
             failed.push(user.displayName || user.email || user.uid);
+            failedUids.add(window.safeRecordId(user.uid));
         }
     }
 
     adminMessageSending = false;
-    if (succeeded && textarea) textarea.value = '';
-    if (succeeded) adminMessageRecipients.clear();
+    if (!failed.length && textarea) textarea.value = '';
+    if (succeeded) {
+        adminMessageRecipients.clear();
+        failedUids.forEach(uid => adminMessageRecipients.add(uid));
+    }
     window.renderAdminMessageUsers();
     window.renderAdminMessageReplies();
     if (progress) {
@@ -299,6 +304,21 @@ window.renderAdminMessageReplies = function() {
             existing.unread += 1;
         }
     });
+
+    // Include outgoing-only threads without counting them as unread replies.
+    for (const user of window.state.allUsers || []) {
+        const uid = window.safeRecordId(user?.uid);
+        if (!uid) continue;
+        for (const message of Array.isArray(user.messages) ? user.messages : []) {
+            if (!message || message.direction === 'user_to_admin') continue;
+            if (!String(message.text || '').trim() && !message.attachment && !message.sticker) continue;
+            const latestAt = new Date(message.sentAt || 0).getTime() || Number(message.sentAt || 0) || 0;
+            const existing = conversations.get(uid);
+            if (!existing || latestAt > existing.latestAt) {
+                conversations.set(uid, { user, uid, reply: message, latestAt, unread: existing?.unread || 0 });
+            }
+        }
+    }
 
     const allConversations = Array.from(conversations.values()).sort((left, right) => {
         if (Boolean(right.unread) !== Boolean(left.unread)) return Number(Boolean(right.unread)) - Number(Boolean(left.unread));
