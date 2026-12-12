@@ -60,7 +60,8 @@ import { duplicateLookupHashes, markDuplicates, duplicateLabel } from './users-m
 // תיקיות מקוננות ותמונת שער: העץ, הכרטיסים, פירורי הלחם ותת־התיקיות (gallery-folders.js).
 import {
     currentFolderTree, folderBadgeCount, folderHasNew, folderCoverHtml, folderCoverRecord, coverSource,
-    requestMissingCovers, noteCoverRecord, subfolderChipsHtml, renderFolderContext, folderOptionsHtml
+    requestMissingCovers, noteCoverRecord, subfolderChipsHtml, renderFolderContext, folderOptionsHtml,
+    folderMatchesPhotographer, activePhotographerRoot
 } from './gallery-folders.js';
 // "סדר ידני": מדורגים קודם, ואחריהם לפי תאריך הצילום (manual-order.js).
 import { sortByManualRank } from './manual-order.js';
@@ -1177,8 +1178,20 @@ window.hasActiveGalleryFilters = function() {
         || Boolean(activeVideoLengthFilter()) || Boolean(activeOrientationFilter());
 };
 
+// הצלם נבחר משני מקומות: ליד המיון (#photographerSelect) ומעל רשימת התיקיות
+// (#folderPhotographerSelect). הבחירה אחת, ומסננת גם את התמונות וגם את התיקיות.
+function syncPhotographerSelects() {
+    const root = activePhotographerRoot();
+    for (const id of ['photographerSelect', 'folderPhotographerSelect']) {
+        const select = document.getElementById(id);
+        if (select && select.value !== root) select.value = root;
+    }
+}
+
 window.setPhotographerFilter = function(root) {
-    window.state.photographerRoot = root;
+    window.state.photographerRoot = String(root || '');
+    syncPhotographerSelects();
+    window.renderFolders();
     window.renderImages();
     autoloadForDateFilter();
 };
@@ -1379,8 +1392,8 @@ window.clearGallerySearch = function() {
 window.clearGalleryFilters = function() {
     const state = window.state;
     state.photographerRoot = '';
-    const photographer = document.getElementById('photographerSelect');
-    if (photographer) photographer.value = '';
+    syncPhotographerSelects();
+    window.renderFolders();
     state.hebrewYearFilter = '';
     state.hebrewMonthFilter = '';
     state.dateRangeFrom = '';
@@ -1779,6 +1792,7 @@ function filterArchiveEvents() {
         const path = [...names, folder.name].join(' › ');
         const foldedPath = foldHebrew(path);
         if (!words.every(word => foldedPath.includes(word))) continue;
+        if (!folderMatchesPhotographer(id)) continue;
         const button = document.createElement('button');
         button.type = 'button';
         button.textContent = path;
@@ -1816,7 +1830,8 @@ window._doRenderFolders = function() {
     // parentId — כל רשומה ישנה — עליונה, ולכן בלי תיקיות מקוננות הרשימה כמו היום.
     const tree = currentFolderTree();
     const allFolder = (window.state.folders || []).find(folder => window.safeRecordId(folder.id) === 'all');
-    const folders = [...(allFolder ? [allFolder] : []), ...tree.roots.map(id => tree.get(id))];
+    // כשנבחר צלם — רק התיקיות שלו (gallery-folders.js, folderMatchesPhotographer).
+    const folders = [...(allFolder ? [allFolder] : []), ...tree.roots.filter(folderMatchesPhotographer).map(id => tree.get(id))];
 
     // מונה התיקיות בכותרת: כל התיקיות, גם המקוננות.
     const eventCount = tree.byId.size;
@@ -1843,7 +1858,7 @@ window._doRenderFolders = function() {
         const eventBtn = folderId !== 'all' ? `<button type="button" onclick="openEventPage(event, '${folderId}')" data-event-folder="${folderId}" class="folder-card-action" aria-label="פתיחת עמוד האירוע ${window.escapeHtml(folder.name)}" title="עמוד האירוע"><i data-lucide="arrow-up-left" class="w-4 h-4"></i></button>` : '';
         // תיקייה עם תת־תיקיות: הפריטים שלה ועוד של כל הצאצאים, מהמונים שכבר
         // הגיעו מהשרת לכל תיקייה — בלי שאילתה נוספת.
-        const count = folderId === 'all'
+        const count = folderId === 'all' && !activePhotographerRoot()
             ? (folderCounts ? mediaCount : window.state.images.length)
             : folderBadgeCount(folderId, folderCounts);
         // ברשימה רק תיקיות עליונות (שורשי העץ), ולכן בלי הזחה לפי העומק ב-Drive:
@@ -1876,6 +1891,10 @@ window._doRenderFolders = function() {
                 <span class="collection-card-active-label" aria-hidden="true"><i data-lucide="check" class="w-3 h-3"></i> נבחר</span>
             </article>`);
     });
+    // צלם שנבחר ואין לו אף תיקייה: הודעה במקום רשימה ריקה.
+    if (activePhotographerRoot() && !folderParts.some(part => !part.includes('data-folder-id="all"'))) {
+        folderParts.push('<p class="folder-photographer-empty" role="status">אין תיקיות של הצלם שנבחר.</p>');
+    }
     folderList.innerHTML = folderParts.join('');
     filterArchiveEvents();
     window.scheduleIconRefresh(folderList);
@@ -1918,7 +1937,7 @@ let galleryRenderPending = false;
 // שינוי של אחד מהם מחזיר את הרשת למנה הראשונה.
 // "ערבב מחדש" מחליף את הזרע, ולכן גם הוא תצוגה חדשה.
 function currentViewSignature() {
-    return [window.state.activeFolderId, window.state.searchQuery, window.state.gallerySort, window.state.tempSearchResults,
+    return [window.state.activeFolderId, window.state.searchQuery, window.state.gallerySort, window.state.tempSearchResults, activePhotographerRoot(),
         window.state.hebrewYearFilter || '', window.state.hebrewMonthFilter || '', activeSceneTag(), window.state.mediaTypeFilter || '',
         activeOrientationFilter(), activeDateRange().from, activeDateRange().to, activeVideoLengthFilter(),
         window.state.gallerySort === 'random' ? randomGalleryOrder.seed : 0];
