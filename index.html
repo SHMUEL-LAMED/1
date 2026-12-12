@@ -203,6 +203,17 @@
                         <div class="collections-stat"><strong id="folderMediaCount">0</strong><span>פריטים</span></div>
                     </div>
                 </header>
+                <!-- סינון התיקיות לפי צלם: אותה בחירה כמו #photographerSelect שליד המיון
+                     (gallery.js, setPhotographerFilter), ולכן מסננת גם את התמונות. -->
+                <label class="folder-photographer">
+                    <i data-lucide="camera" aria-hidden="true"></i>
+                    <span class="folder-photographer-label">צלם</span>
+                    <select id="folderPhotographerSelect" class="toolbar-select" aria-label="סינון התיקיות לפי צלם" onchange="setPhotographerFilter(this.value)">
+                        <option value="">כל הצלמים</option>
+                        <option value="1Hb8mCpdnKcax8T6Xulq8PLXzlGcJaBhF">חנניה</option>
+                        <option value="1FHADdrxL3VXXbJClBAj3JvmLx1f8pbHI">רפי שמואלי</option>
+                    </select>
+                </label>
                 <label class="event-finder"><i data-lucide="search" aria-hidden="true"></i><input id="eventFinder" type="search" aria-label="חיפוש אירוע או תיקייה" placeholder="חפש אירוע או תיקייה" autocomplete="off"></label>
                 <div id="eventMatches" hidden></div>
                 <nav id="folderList" class="collections-grid" aria-label="בחירת תיקייה"></nav>

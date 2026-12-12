@@ -35,12 +35,70 @@ function safeId(value) {
     return window.safeRecordId(value);
 }
 
+// --- סינון התיקיות לפי צלם ---
+// כל צלם הוא תיקיית שורש אחת ב-Drive (#photographerSelect ו-#folderPhotographerSelect,
+// state.photographerRoot). תיקייה שייכת לצלם כשהיא נוצרה מהשורש שלו
+// (driveRootFolderId), או שהיא תיקיית השורש עצמה. ברשימת התיקיות מוצגות רק
+// תיקיות שהן או אחת מתת־התיקיות שלהן של הצלם שנבחר, והמונים סופרים רק אותן.
+export function activePhotographerRoot() {
+    return String(window.state?.photographerRoot || '');
+}
+
+export function photographerFolderIds(root, folders = window.state?.folders || []) {
+    const ids = new Set();
+    if (!root) return ids;
+    ids.add(safeId('drivefolder_' + root));
+    for (const folder of folders) {
+        if (folder?.driveRootFolderId === root) ids.add(safeId(folder.id));
+    }
+    return ids;
+}
+
+let photographerSetSource = null;
+let photographerSetRoot = '';
+let photographerSetCache = null;
+
+function currentPhotographerSet() {
+    const root = activePhotographerRoot();
+    if (!root) return null;
+    const folders = window.state?.folders || [];
+    if (folders !== photographerSetSource || root !== photographerSetRoot || !photographerSetCache) {
+        photographerSetSource = folders;
+        photographerSetRoot = root;
+        photographerSetCache = photographerFolderIds(root, folders);
+    }
+    return photographerSetCache;
+}
+
+// התיקייה (או אחת מתת־התיקיות שלה) שייכת לצלם שנבחר. בלי צלם — כל תיקייה.
+export function folderMatchesPhotographer(folderId) {
+    const set = currentPhotographerSet();
+    if (!set) return true;
+    const id = safeId(folderId);
+    if (id === 'all') return true;
+    return set.has(id) || currentFolderTree().descendantsOf(id).some(item => set.has(item));
+}
+
+// תת־התיקיות שמוצגות: של הצלם שנבחר בלבד.
+export function visibleChildrenOf(folderId) {
+    return currentFolderTree().childrenOf(folderId).filter(folderMatchesPhotographer);
+}
+
 // המונה של תיקייה בכרטיס: שלה ושל כל הצאצאים (README: "תיקיות מקוננות").
+// כשנבחר צלם — רק התיקיות שלו.
 export function folderBadgeCount(folderId, counts = window.state?.folderCounts) {
     const tree = currentFolderTree();
-    if (counts) return subtreeCount(tree, folderId, counts);
-    const ids = new Set([safeId(folderId), ...tree.descendantsOf(folderId)]);
-    return (window.state?.images || []).filter(image => ids.has(safeId(image.folderId))).length;
+    const set = currentPhotographerSet();
+    if (!set) {
+        if (counts) return subtreeCount(tree, folderId, counts);
+        const ids = new Set([safeId(folderId), ...tree.descendantsOf(folderId)]);
+        return (window.state?.images || []).filter(image => ids.has(safeId(image.folderId))).length;
+    }
+    const id = safeId(folderId);
+    const ids = id === 'all' ? [...set] : [id, ...tree.descendantsOf(id)].filter(item => set.has(item));
+    if (counts) return ids.reduce((sum, item) => sum + (Number(counts?.[item]) || 0), 0);
+    const idSet = new Set(ids);
+    return (window.state?.images || []).filter(image => idSet.has(safeId(image.folderId))).length;
 }
 
 export function folderHasNew(folderId, newFolderIds) {
@@ -115,7 +173,7 @@ const CHILD_CHIPS_LIMIT = 6;
 
 export function subfolderChipsHtml(folderId) {
     const tree = currentFolderTree();
-    const children = tree.childrenOf(folderId);
+    const children = visibleChildrenOf(folderId);
     if (!children.length) return '';
     const parentName = tree.get(folderId)?.name || '';
     const chips = children.slice(0, CHILD_CHIPS_LIMIT).map(id => {
@@ -143,9 +201,9 @@ export function renderFolderContext() {
         return;
     }
     const path = folderPath(tree, activeId);
-    const children = tree.childrenOf(activeId);
+    const children = visibleChildrenOf(activeId);
     const counts = window.state?.folderCounts;
-    const key = JSON.stringify([activeId, path.map(step => [step.id, step.folder?.name]),
+    const key = JSON.stringify([activeId, activePhotographerRoot(), path.map(step => [step.id, step.folder?.name]),
         children.map(id => [id, tree.get(id)?.name, folderBadgeCount(id, counts), safeId(tree.get(id)?.coverImageId), coverSource(folderCoverRecord(tree.get(id)))])]);
     if (container.dataset.contextKey === key && !container.hidden) return;
     container.dataset.contextKey = key;
