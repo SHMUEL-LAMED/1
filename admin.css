@@ -1638,6 +1638,50 @@ body .people-admin-select select { max-inline-size: 100%; min-block-size: 36px; 
   .admin-recipient-controls > .btn { min-block-size: 44px; }
 }
 
+/* Message center: responsive, theme-aware layout independent of utility colors. */
+#adminMessagesCenterModal:not(.hidden) { display: flex; overflow: hidden; }
+#adminMessagesCenterModal .admin-messages-window { min-inline-size: 0; max-inline-size: 1420px; }
+#adminMessagesCenterModal .admin-messages-layout {
+  grid-template-columns: minmax(240px, 1fr) minmax(260px, 1.15fr) minmax(280px, 1fr);
+}
+#adminMessagesCenterModal .admin-messages-stats { gap: 8px; }
+#adminMessagesCenterModal .admin-messages-stats > div { flex: 1 0 auto; justify-content: center; border-radius: var(--r-md); }
+#adminMessagesCenterModal .admin-message-user-card { align-items: center; }
+#adminMessagesCenterModal .admin-message-user-card .text-white { color: var(--ink-1); }
+#adminMessagesCenterModal .admin-message-user-card .text-slate-400 { color: var(--ink-2); }
+#adminMessagesCenterModal .admin-message-user-card .text-amber-400 { color: var(--accent-ink); margin-block-start: 4px; }
+#adminMessagesCenterModal .admin-conversation-card { flex: none; border: 1px solid var(--line); border-radius: var(--r-md); margin-block-end: 6px; padding: 10px; }
+#adminMessagesCenterModal .admin-conversation-card.is-unread { border-color: var(--line-accent); background: var(--accent-tint-1); }
+#adminMessagesCenterModal .admin-conversation-headline { flex-wrap: wrap; gap: 2px 8px; }
+#adminMessagesCenterModal .admin-conversation-headline strong { min-inline-size: 0; }
+#adminMessagesCenterModal .admin-conversation-filters { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); inline-size: 100%; }
+#adminMessagesCenterModal .admin-conversation-filters button { padding-inline: 4px; min-inline-size: 0; white-space: normal; }
+#adminMessagesCenterModal .admin-recipient-controls > .admin-menu-search { flex: 1 0 100%; }
+#adminMessagesCenterModal .admin-compose-field { min-inline-size: 0; }
+#adminMessagesCenterModal .admin-compose-field textarea { inline-size: 100%; box-sizing: border-box; }
+@media (min-width: 1024px) {
+  #adminMessagesCenterModal .admin-conversations-pane,
+  #adminMessagesCenterModal .admin-recipients-pane { overflow: hidden; }
+  #adminMessagesCenterModal .admin-conversation-list,
+  #adminMessagesCenterModal .admin-message-users-list { flex: 1; overflow-y: auto; min-block-size: 0; padding: 2px; scrollbar-gutter: stable; }
+}
+@media (max-width: 1023px) {
+  #adminMessagesCenterModal .admin-messages-layout { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-content: start; }
+  #adminMessagesCenterModal .admin-compose-pane { grid-column: 1 / -1; }
+  #adminMessagesCenterModal .admin-recipients-pane { border-block: 0; border-inline-start: 1px solid var(--line); }
+  #adminMessagesCenterModal .admin-conversation-list,
+  #adminMessagesCenterModal .admin-message-users-list { max-block-size: 300px; overflow-y: auto; padding: 2px; }
+}
+@media (max-width: 767px) {
+  #adminMessagesCenterModal .admin-messages-layout { grid-template-columns: minmax(0, 1fr); }
+  #adminMessagesCenterModal .admin-messages-stats { padding-block: 8px; }
+  #adminMessagesCenterModal .admin-messages-stats > div { flex: none; }
+  #adminMessagesCenterModal .admin-recipients-pane { border-inline: 0; border-block: 1px solid var(--line); }
+  #adminMessagesCenterModal .admin-conversation-list,
+  #adminMessagesCenterModal .admin-message-users-list { max-block-size: 240px; }
+  #adminMessagesCenterModal .admin-compose-field textarea { min-block-size: 140px; }
+}
+
 /* --- 2. מצב מהיר לאישור העלאות (.pending-swipe, z 120) ------------------------ */
 html.pending-swipe-open { overflow: hidden; }
 .pending-swipe { position: fixed; inset: 0; z-index: 120; display: flex; align-items: center; justify-content: center; padding: clamp(0px, 2vw, 20px); background-color: var(--overlay); }
