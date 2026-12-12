@@ -25,8 +25,10 @@ test('בחירת צלם מעל התיקיות מציגה רק את התיקיו�
 
     const folderList = page.locator('#folderList');
     const cards = folderList.locator('.collection-card');
-    // "כל הארכיון", ארבע ברירות המחדל, שתי תיקיות הצלמים ו"תשפ״ו".
-    await expect(cards).toHaveCount(8);
+    // "כל הארכיון", "אירועים ופעילויות", שתי תיקיות הצלמים ו"תשפ״ו" —
+    // שלוש ברירות המחדל הריקות אינן מוצגות.
+    await expect(cards).toHaveCount(5);
+    await expect(folderList.locator('.collection-card[data-folder-id="3"]')).toHaveCount(0);
 
     await page.locator('#folderPhotographerSelect').selectOption(RAFI);
     await expect(page.locator('#photographerSelect')).toHaveValue(RAFI);
@@ -46,6 +48,6 @@ test('בחירת צלם מעל התיקיות מציגה רק את התיקיו�
     await expect(page.locator('#photosGrid .gallery-card .gallery-title')).toHaveText(['חופה']);
 
     await page.locator('#folderPhotographerSelect').selectOption('');
-    await expect(cards).toHaveCount(8);
+    await expect(cards).toHaveCount(5);
     await expect(page.locator('#photosGrid .gallery-card')).toHaveCount(4);
 });

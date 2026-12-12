@@ -79,9 +79,28 @@ export function folderMatchesPhotographer(folderId) {
     return set.has(id) || currentFolderTree().descendantsOf(id).some(item => set.has(item));
 }
 
-// תת־התיקיות שמוצגות: של הצלם שנבחר בלבד.
+// תיקייה ריקה (0 פריטים בה ובתת־התיקיות שלה, ובצלם שנבחר — 0 שלו) אינה
+// מוצגת ברשימה, בשבבים ובתת־התיקיות שמעל הרשת. ההחלטה רק כשהמונים מהשרת
+// כבר הגיעו (state.folderCounts): לפניהם המונה הוא רק מה שנטען, ותיקייה מלאה
+// הייתה נעלמת לרגע. התיקייה הפתוחה, וכל תיקייה שמעליה, תמיד מוצגות.
+function folderIsOpenPath(id) {
+    const active = safeId(window.state?.activeFolderId);
+    if (!active) return false;
+    return active === id || currentFolderTree().ancestorsOf(active).includes(id);
+}
+
+export function folderIsShown(folderId) {
+    const id = safeId(folderId);
+    if (id === 'all') return true;
+    if (!folderMatchesPhotographer(id)) return false;
+    const counts = window.state?.folderCounts;
+    if (!counts) return true;
+    return folderBadgeCount(id, counts) > 0 || folderIsOpenPath(id);
+}
+
+// תת־התיקיות שמוצגות: של הצלם שנבחר בלבד, ולא ריקות.
 export function visibleChildrenOf(folderId) {
-    return currentFolderTree().childrenOf(folderId).filter(folderMatchesPhotographer);
+    return currentFolderTree().childrenOf(folderId).filter(folderIsShown);
 }
 
 // המונה של תיקייה בכרטיס: שלה ושל כל הצאצאים (README: "תיקיות מקוננות").

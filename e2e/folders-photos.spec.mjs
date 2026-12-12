@@ -30,8 +30,10 @@ test('הרשימה מציגה תיקיות עליונות, המונה כולל �
     await page.goto('/');
 
     const folderList = page.locator('#folderList');
-    // "כל הארכיון", ארבע ברירות המחדל ו"תשפ״ו" — בלי האירוע וההקפות.
-    await expect(folderList.locator('.collection-card')).toHaveCount(6);
+    // "כל הארכיון", "אירועים ופעילויות" ו"תשפ״ו" — בלי האירוע וההקפות (תת־תיקיות),
+    // ובלי שלוש ברירות המחדל הריקות.
+    await expect(folderList.locator('.collection-card')).toHaveCount(3);
+    await expect(folderList.locator('.collection-card[data-folder-id="2"]')).toHaveCount(0);
     const yearCard = folderList.locator('.collection-card[data-folder-id="year"]');
     // 1 שלה + 2 של האירוע + 1 של ההקפות.
     await expect(yearCard.locator('.collection-card-count strong')).toHaveText('4');
@@ -73,7 +75,8 @@ test('רשומות ישנות בלי parentId — הרשימה כמו היום, 
     worker.seedGallery({ images: 2 });
     await seedSession(page, { worker });
     await page.goto('/');
-    await expect(page.locator('#folderList .collection-card')).toHaveCount(5);
+    // רק "כל הארכיון" והתיקייה שיש בה תמונות; הריקות אינן מוצגות.
+    await expect(page.locator('#folderList .collection-card')).toHaveCount(2);
     await expect(page.locator('#folderList .collection-card-children')).toHaveCount(0);
     await expect(page.locator('#folderContext')).toBeHidden();
     // "סדר ידני" אינו מוצע בכל הארכיון.

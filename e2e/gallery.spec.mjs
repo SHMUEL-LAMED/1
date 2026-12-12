@@ -44,7 +44,9 @@ test('בחירת תיקייה מסננת את הכרטיסים, וכל הארכ�
 
     const cards = page.locator('#photosGrid .gallery-card');
     await expect(cards).toHaveCount(3);
-    await expect(page.locator('#folderList .collection-card')).toHaveCount(5);
+    // "הווי ומפגשים" ו"כללי" ריקות ואינן מוצגות.
+    await expect(page.locator('#folderList .collection-card')).toHaveCount(3);
+    await expect(page.locator('#folderList .collection-card', { hasText: 'כללי' })).toHaveCount(0);
 
     await page.locator('#folderList .collection-card-main', { hasText: 'טיולים וסיורים' }).click();
     await expect(cards).toHaveCount(1);

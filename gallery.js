@@ -61,7 +61,7 @@ import { duplicateLookupHashes, markDuplicates, duplicateLabel } from './users-m
 import {
     currentFolderTree, folderBadgeCount, folderHasNew, folderCoverHtml, folderCoverRecord, coverSource,
     requestMissingCovers, noteCoverRecord, subfolderChipsHtml, renderFolderContext, folderOptionsHtml,
-    folderMatchesPhotographer, activePhotographerRoot
+    folderIsShown, activePhotographerRoot
 } from './gallery-folders.js';
 // "סדר ידני": מדורגים קודם, ואחריהם לפי תאריך הצילום (manual-order.js).
 import { sortByManualRank } from './manual-order.js';
@@ -1792,7 +1792,7 @@ function filterArchiveEvents() {
         const path = [...names, folder.name].join(' › ');
         const foldedPath = foldHebrew(path);
         if (!words.every(word => foldedPath.includes(word))) continue;
-        if (!folderMatchesPhotographer(id)) continue;
+        if (!folderIsShown(id)) continue;
         const button = document.createElement('button');
         button.type = 'button';
         button.textContent = path;
@@ -1830,8 +1830,9 @@ window._doRenderFolders = function() {
     // parentId — כל רשומה ישנה — עליונה, ולכן בלי תיקיות מקוננות הרשימה כמו היום.
     const tree = currentFolderTree();
     const allFolder = (window.state.folders || []).find(folder => window.safeRecordId(folder.id) === 'all');
-    // כשנבחר צלם — רק התיקיות שלו (gallery-folders.js, folderMatchesPhotographer).
-    const folders = [...(allFolder ? [allFolder] : []), ...tree.roots.filter(folderMatchesPhotographer).map(id => tree.get(id))];
+    // כשנבחר צלם — רק התיקיות שלו, ותיקייה ריקה אינה מוצגת (gallery-folders.js,
+    // folderIsShown).
+    const folders = [...(allFolder ? [allFolder] : []), ...tree.roots.filter(folderIsShown).map(id => tree.get(id))];
 
     // מונה התיקיות בכותרת: כל התיקיות, גם המקוננות.
     const eventCount = tree.byId.size;
@@ -1891,7 +1892,7 @@ window._doRenderFolders = function() {
                 <span class="collection-card-active-label" aria-hidden="true"><i data-lucide="check" class="w-3 h-3"></i> נבחר</span>
             </article>`);
     });
-    // צלם שנבחר ואין לו אף תיקייה: הודעה במקום רשימה ריקה.
+    // צלם שנבחר ואין לו אף תיקייה עם פריטים: הודעה במקום רשימה ריקה.
     if (activePhotographerRoot() && !folderParts.some(part => !part.includes('data-folder-id="all"'))) {
         folderParts.push('<p class="folder-photographer-empty" role="status">אין תיקיות של הצלם שנבחר.</p>');
     }
