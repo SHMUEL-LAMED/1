@@ -86,6 +86,8 @@ test('סינון לפי שנה עברית ולפי חודש עברי, כולל �
 test('כותרת האירוע וכרטיס התיקייה מציגים את תאריך האירוע בעברית', async ({ page, worker }) => {
     const folders = DEFAULT_FOLDERS.map(folder => (folder.id === '2' ? { ...folder, isDefault: false, eventDate: '2025-10-15' } : folder));
     seedDatedGallery(worker, folders);
+    // תיקייה ריקה אינה מוצגת ברשימה: פריט אחד באירוע המתוארך.
+    worker.seedImages([imageRecord(5, { folderId: '2', ...capture('2025-10-15T10:00:00Z', '2025-10-15') })]);
     await seedSession(page, { worker });
     await page.goto('/');
 

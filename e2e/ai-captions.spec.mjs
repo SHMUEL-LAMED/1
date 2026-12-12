@@ -9,7 +9,8 @@ function seedDescribedGallery(worker) {
         imageRecord(1, { caption: 'מעגל ריקודים סביב הבימה עם ספרי התורה.', sceneTags: ['dance', 'hakafot'], captionSource: 'ai', aiCaptionVersion: 1 }),
         imageRecord(2, { caption: 'שולחנות ערוכים לסעודת החג באולם.', sceneTags: ['meal'], captionSource: 'ai', aiCaptionVersion: 1 }),
         imageRecord(3, { caption: 'בחורים רוקדים בשורה ארוכה.', sceneTags: ['dance'], captionSource: 'ai', aiCaptionVersion: 1 }),
-        imageRecord(4)
+        // בתיקייה אחרת, כדי שהמעבר אליה יראה תיקייה בלי אף ריקוד.
+        imageRecord(4, { folderId: '2' })
     ]);
 }
 
