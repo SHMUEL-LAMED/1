@@ -27,15 +27,20 @@ Deno.serve(async (req: Request) => {
   const u = new URL(req.url);
   const i = u.pathname.indexOf(FN);
   const rest = i >= 0 ? u.pathname.slice(i + FN.length) : u.pathname;
-  if (!/^\/media\/(?:approved|variants|pending|chat)\/[^?#]+$/.test(rest) || u.searchParams.get("b64") !== "1") {
+  // חלק של סרטון מיוצר הסרטונים: ה-Worker כבר מחזיר אותו כ-JSON עם base64.
+  const videoPart = /^\/video\/jobs\/[A-Za-z0-9_-]{1,80}\/part\/\d{1,5}$/.test(rest);
+  const mediaText = /^\/media\/(?:approved|variants|pending|chat)\/[^?#]+$/.test(rest) && u.searchParams.get("b64") === "1";
+  if (!videoPart && !mediaText) {
     return json(origin, { error: "לא נמצא" }, 404);
   }
   const base = TARGETS[u.searchParams.get("env") || "production"];
   if (!base) return json(origin, { error: "סביבה לא מוכרת" }, 400);
   const target = new URL(base + rest);
-  target.searchParams.set("b64", "1");
+  if (mediaText) target.searchParams.set("b64", "1");
+  const attempt = u.searchParams.get("a");
+  if (videoPart && attempt && /^\d{1,3}$/.test(attempt)) target.searchParams.set("a", attempt);
   const range = u.searchParams.get("range");
-  if (range) target.searchParams.set("range", range);
+  if (mediaText && range) target.searchParams.set("range", range);
   const headers: Record<string, string> = { origin: "https://shmuel-lamed.github.io" };
   const auth = req.headers.get("authorization");
   if (auth) headers.authorization = auth;

@@ -3918,7 +3918,10 @@ function releaseLightboxStream() {
 }
 
 function playLightboxVideo(video, record, fallbackUrl) {
-    const hasStream = Boolean(record?.stream?.hls);
+    // HLS של Cloudflare Stream יורד כקובץ וידאו ונחסם בנטפרי. כשה-Service Worker
+    // שולט בדף, הסרטון מנוגן מ-R2 דרך הגשר שלו (טקסט מעורבל, כמו התמונות).
+    const bridged = Boolean(navigator.serviceWorker?.controller);
+    const hasStream = Boolean(record?.stream?.hls) && !bridged;
     if (!hasStream) {
         releaseLightboxStream();
         if (video.src !== fallbackUrl) {

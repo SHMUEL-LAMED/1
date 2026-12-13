@@ -48,7 +48,7 @@ window.CLOUD_BACKGROUND_JOBS = true;
 // גרסת האתר, כפי שהיא מצורפת לכל דיווח שגיאה. אין לקוד גישה ל-git, ולכן
 // הערך חייב להיות זהה ל-CACHE_VERSION שב-sw.js ולעלות יחד איתו בכל פריסה;
 // error-monitor.test.mjs נועל את ההתאמה בין השניים.
-const SITE_VERSION = 'v85';
+const SITE_VERSION = 'v86';
 window.SITE_VERSION = SITE_VERSION;
 
 // מודולים שנקודות הכניסה שלהם נמצאות כולן מאחורי פעולה מפורשת של המשתמש
@@ -823,6 +823,21 @@ async function r2Request(path, options = {}) {
 
 // קריאת JSON גדול (חלקי סרטון) בזרימה: onBytes מדווח כמה הגיע, ואם לא מגיע
 // כלום stallMs — הבקשה נעצרת ונזרקת שגיאה שאפשר לנסות שוב (במקום להיתקע).
+// חלקי סרטון מיוצר הסרטונים עוברים בגשר של Supabase (gallery-media), כמו
+// התמונות ב-sw.js, כי נטפרי חוסם את workers.dev. Worker אחר (‎?api=) — ישירות.
+const GALLERY_MEDIA_BRIDGE = 'https://ydcfafijktzasrkkxyux.supabase.co/functions/v1/gallery-media';
+const BRIDGED_API_HOST = /^simchas-gallery-api(-staging)?\.0534169095\.workers\.dev$/i;
+const BRIDGED_VIDEO_PART = /^\/video\/jobs\/[A-Za-z0-9_-]{1,80}\/part\/\d{1,5}(?:\?a=\d{1,3})?$/;
+function bridgedApiUrl(path) {
+    let host = '';
+    try { host = new URL(R2_WORKER_BASE_URL).hostname; } catch { return ''; }
+    const match = host.match(BRIDGED_API_HOST);
+    if (!match || !BRIDGED_VIDEO_PART.test(path)) return '';
+    const url = new URL(GALLERY_MEDIA_BRIDGE + path);
+    if (match[1]) url.searchParams.set('env', 'staging');
+    return url.toString();
+}
+
 async function r2FetchJson(path, { signal, stallMs = 20000, maxMs = 180000, onBytes } = {}) {
     if (signal?.aborted) throw uploadCancelledError();
     const token = await window.getFirebaseIdToken();
@@ -834,7 +849,7 @@ async function r2FetchJson(path, { signal, stallMs = 20000, maxMs = 180000, onBy
     const maxTimer = setTimeout(abort, maxMs);
     arm();
     try {
-        const response = await fetch(`${R2_WORKER_BASE_URL}${path}`, { headers: { Authorization: `Bearer ${token}` }, cache: 'no-store', signal: controller.signal });
+        const response = await fetch(bridgedApiUrl(path) || `${R2_WORKER_BASE_URL}${path}`, { headers: { Authorization: `Bearer ${token}` }, cache: 'no-store', signal: controller.signal });
         arm();
         if (!response.ok) {
             let payload = null;
