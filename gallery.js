@@ -3908,6 +3908,7 @@ let lightboxStreamRequest = 0;
 
 function releaseLightboxStream() {
     lightboxStreamRequest += 1;
+    document.getElementById('lightboxVideoStatus')?.remove();
     const video = document.getElementById('lightboxVideo');
     if (video) delete video.dataset.streamFor;
     const release = lightboxStreamRelease;
@@ -3917,11 +3918,102 @@ function releaseLightboxStream() {
     }
 }
 
+// סרטון מה-Worker מנוגן כמו באתר הצ'אטים: יורד כטקסט מעורבל דרך הגשר ב-Supabase
+// ומנוגן מ-blob בדפדפן (media-text-video.js), כי נטפרי חוסם הורדת וידאו רגילה.
+// הקובץ האחרון נשמר בזיכרון, כדי שחזרה אליו לא תוריד שוב.
+let lightboxBlobCache = null;
+
+function playLightboxBlobVideo(video, record, fallbackUrl) {
+    const mediaId = window.safeRecordId(record?.id) || fallbackUrl;
+    if (video.dataset.streamFor === mediaId && lightboxStreamRelease) return true;
+    releaseLightboxStream();
+    if (lightboxBlobCache?.key === fallbackUrl) {
+        video.dataset.streamFor = mediaId;
+        lightboxStreamRelease = () => {};
+        if (video.src !== lightboxBlobCache.url) { video.src = lightboxBlobCache.url; video.load(); }
+        return true;
+    }
+    const request = lightboxStreamRequest;
+    const controller = new AbortController();
+    let earlyUrl = '';
+    video.dataset.streamFor = mediaId;
+    lightboxStreamRelease = () => {
+        controller.abort();
+        if (earlyUrl) URL.revokeObjectURL(earlyUrl);
+    };
+    video.removeAttribute('src');
+    video.load();
+    const setStatus = text => {
+        const stage = document.getElementById('lightboxStage');
+        if (!stage) return;
+        let el = document.getElementById('lightboxVideoStatus');
+        if (!text) { el?.remove(); return; }
+        if (!el) {
+            el = document.createElement('div');
+            el.id = 'lightboxVideoStatus';
+            el.setAttribute('aria-live', 'polite');
+            el.style.cssText = 'position:absolute;left:50%;bottom:12px;transform:translateX(-50%);background:rgba(0,0,0,.65);color:#fff;padding:4px 12px;border-radius:12px;font-size:14px;pointer-events:none;z-index:5';
+            stage.appendChild(el);
+        }
+        el.textContent = text;
+    };
+    setStatus('טוען את הסרטון…');
+    Promise.resolve(window.getFirebaseIdToken?.().catch?.(() => null) ?? null)
+        .catch(() => null)
+        .then(token => import('./media-text-video.js').then(({ loadVideoBlob }) => loadVideoBlob(fallbackUrl, {
+            token,
+            signal: controller.signal,
+            onProgress: share => {
+                if (request !== lightboxStreamRequest) return;
+                const pct = Math.round(share * 100);
+                setStatus(earlyUrl ? `ממשיך לטעון את שאר הסרטון… ${pct}%` : `טוען את הסרטון… ${pct}%`);
+            },
+            onEarly: url => {
+                if (request !== lightboxStreamRequest) { URL.revokeObjectURL(url); return; }
+                earlyUrl = url;
+                video.src = url;
+                video.load();
+                video.play?.()?.catch?.(() => {});
+            }
+        })))
+        .then(result => {
+            if (request !== lightboxStreamRequest) { URL.revokeObjectURL(result.url); return; }
+            setStatus('');
+            if (lightboxBlobCache) URL.revokeObjectURL(lightboxBlobCache.url);
+            lightboxBlobCache = { key: fallbackUrl, url: result.url };
+            const at = video.currentTime || 0;
+            const playing = earlyUrl && !video.paused && !video.ended;
+            const previous = earlyUrl;
+            earlyUrl = '';
+            if (previous) {
+                video.addEventListener('loadedmetadata', () => {
+                    try { if (at > 0) video.currentTime = at; } catch { /* מיקום לא זמין */ }
+                    if (playing) video.play?.()?.catch?.(() => {});
+                    URL.revokeObjectURL(previous);
+                }, { once: true });
+            }
+            video.src = result.url;
+            video.load();
+        })
+        .catch(error => {
+            if (request !== lightboxStreamRequest || error?.name === 'AbortError') return;
+            setStatus('');
+            delete video.dataset.streamFor;
+            lightboxStreamRelease = null;
+            if (error?.message === 'not_bridged') { video.src = fallbackUrl; video.load(); return; }
+            setStatus('הסרטון לא נטען. סגור ופתח שוב כדי לנסות שוב.');
+        });
+    return true;
+}
+
 function playLightboxVideo(video, record, fallbackUrl) {
-    // HLS של Cloudflare Stream יורד כקובץ וידאו ונחסם בנטפרי. כשה-Service Worker
-    // שולט בדף, הסרטון מנוגן מ-R2 דרך הגשר שלו (טקסט מעורבל, כמו התמונות).
-    const bridged = Boolean(navigator.serviceWorker?.controller);
-    const hasStream = Boolean(record?.stream?.hls) && !bridged;
+    // HLS של Cloudflare Stream והורדת הווידאו הישירה נחסמים בנטפרי; סרטון מה-Worker
+    // יורד תמיד כטקסט, כמו בצ'אט.
+    if (/^https:\/\/simchas-gallery-api(?:-staging)?\.[a-z0-9-]+\.workers\.dev\/media\//i.test(fallbackUrl || '')) {
+        playLightboxBlobVideo(video, record, fallbackUrl);
+        return;
+    }
+    const hasStream = Boolean(record?.stream?.hls);
     if (!hasStream) {
         releaseLightboxStream();
         if (video.src !== fallbackUrl) {
