@@ -103,6 +103,8 @@
     <link rel="modulepreload" href="./usage-beacon.js" data-source-preload>
     <link rel="modulepreload" href="./gallery-filter-panel.js" data-source-preload>
     <script type="module" src="./app.js"></script>
+    <!-- הפתיח: מסך מלא פעם אחת לכל דפדפן — גם לצופים ותיקים בכניסה הבאה שלהם (?intro=1 מציג תמיד). -->
+    <script type="module" src="./first-visit-intro.js"></script>
 </head>
 <body class="app-shell min-h-screen flex flex-col">
 
@@ -339,9 +341,9 @@
                  (gallery-folders.js). מוסתר בכל הארכיון ובתוצאות חיפוש. -->
             <div id="folderContext" class="folder-context" hidden></div>
 
-            <!-- סרגל הכלים, בשלוש שכבות: (1) חיפוש, "סינון" ו"תצוגה" (מיון, גודל ופריסה);
-                 (2) הכלים — חיפוש AI ואנשים, מצגת ופריט אקראי — ומונה הפריטים;
-                 (3) שבבי המסננים הפעילים ו"נקה הכל". חלונית הסינון היא הילד האחרון:
+            <!-- סרגל הכלים, בארבע שכבות: (1) חיפוש ו"סינון"; (2) לוח "תצוגה" — צלם,
+                 מיון, גודל ופריסה; (3) הכלים — חיפוש AI ואנשים, מצגת ופריט אקראי — ומונה הפריטים;
+                 (4) שבבי המסננים הפעילים ו"נקה הכל". חלונית הסינון היא הילד האחרון:
                  במסך רחב חלונית צפה מתחת לסרגל, ובטלפון גיליון תחתון. -->
             <div class="gallery-toolbar">
                 <div class="toolbar-main">
@@ -367,44 +369,65 @@
                         <span>סינון</span>
                         <span id="galleryFilterCount" class="filter-count" hidden><span id="galleryFilterCountValue">0</span><span class="sr-only"> מסננים פעילים</span></span>
                     </button>
+                </div>
 
-                    <!-- "תצוגה": מיון, גודל הכרטיסים ופריסת הרשת. שני המתגים נשמרים לכל
-                         צופה בדפדפן (app.js, gallery-layout.js). "פסיפס" שומר על יחס כל תמונה. -->
-                    <div class="toolbar-view" role="group" aria-label="תצוגה">
-                        <span class="toolbar-group-label" aria-hidden="true">תצוגה</span>
+                <!-- "תצוגה": לוח אחד עם ארבעה שדות מתויגים — צלם, מיון, גודל ופריסה.
+                     הסמל של שדה המיון מתחלף לפי המיון הנבחר (data-sort, gallery.js,
+                     syncRandomSortControls). המתגים נשמרים לכל צופה (app.js, gallery-layout.js). -->
+                <div class="toolbar-view view-panel" role="group" aria-label="תצוגה">
+                    <div class="view-field view-field-photographer">
+                        <span class="view-field-label" aria-hidden="true"><i data-lucide="camera" class="w-3.5 h-3.5"></i>צלם</span>
                         <select id="photographerSelect" class="toolbar-select" aria-label="סינון לפי צלם" onchange="setPhotographerFilter(this.value)">
                             <option value="">כל הצלמים</option>
                             <option value="1Hb8mCpdnKcax8T6Xulq8PLXzlGcJaBhF">חנניה</option>
                             <option value="1FHADdrxL3VXXbJClBAj3JvmLx1f8pbHI">רפי שמואלי</option>
                         </select>
-                        <select id="gallerySortSelect" onchange="setGallerySort(this.value)" aria-label="מיון הגלריה" class="toolbar-select">
-                            <option value="newest">החדש ביותר</option>
-                            <option value="oldest">הישן ביותר</option>
-                            <option value="name">לפי שם</option>
-                            <option value="random">אקראי</option>
-                            <!-- רק בתוך תיקייה (gallery.js, syncManualSortOption). -->
-                            <option value="manual" hidden disabled>סדר ידני</option>
-                        </select>
-                        <!-- מצב "סדר ידני" למנהל: גרירה וכפתורי הזזה (manual-order-ui.js). -->
-                        <button type="button" id="galleryArrangeButton" onclick="toggleGalleryArrangeMode()" class="hidden toolbar-icon-button" aria-pressed="false" title="סידור ידני של התמונות בתיקייה" aria-label="סדר ידני">
-                            <i data-lucide="arrow-down-up" class="w-4 h-4"></i>
-                        </button>
-                        <!-- מוצג רק במיון אקראי, ומערבב מחדש (gallery.js, reshuffleGallery). -->
-                        <button type="button" id="galleryReshuffleButton" onclick="reshuffleGallery()" class="hidden toolbar-icon-button" title="ערבוב מחדש של הסדר האקראי" aria-label="ערבב מחדש">
-                            <i data-lucide="shuffle" class="w-4 h-4"></i>
-                        </button>
+                    </div>
+                    <div class="view-field view-field-sort" data-sort="newest">
+                        <span class="view-field-label" aria-hidden="true"><i data-lucide="arrow-down-wide-narrow" class="w-3.5 h-3.5"></i>מיון</span>
+                        <div class="view-field-row">
+                            <span class="sort-glyph" aria-hidden="true">
+                                <i data-lucide="calendar-arrow-down" class="w-4 h-4 sort-glyph-newest"></i>
+                                <i data-lucide="calendar-arrow-up" class="w-4 h-4 sort-glyph-oldest"></i>
+                                <i data-lucide="arrow-down-a-z" class="w-4 h-4 sort-glyph-name"></i>
+                                <i data-lucide="shuffle" class="w-4 h-4 sort-glyph-random"></i>
+                                <i data-lucide="grip-vertical" class="w-4 h-4 sort-glyph-manual"></i>
+                            </span>
+                            <select id="gallerySortSelect" onchange="setGallerySort(this.value)" aria-label="מיון הגלריה" class="toolbar-select">
+                                <option value="newest">החדש ביותר</option>
+                                <option value="oldest">הישן ביותר</option>
+                                <option value="name">לפי שם</option>
+                                <option value="random">אקראי</option>
+                                <!-- רק בתוך תיקייה (gallery.js, syncManualSortOption). -->
+                                <option value="manual" hidden disabled>סדר ידני</option>
+                            </select>
+                            <!-- מצב "סדר ידני" למנהל: גרירה וכפתורי הזזה (manual-order-ui.js). -->
+                            <button type="button" id="galleryArrangeButton" onclick="toggleGalleryArrangeMode()" class="hidden toolbar-icon-button" aria-pressed="false" title="סידור ידני של התמונות בתיקייה" aria-label="סדר ידני">
+                                <i data-lucide="arrow-down-up" class="w-4 h-4"></i>
+                            </button>
+                            <!-- מוצג רק במיון אקראי, ומערבב מחדש (gallery.js, reshuffleGallery). -->
+                            <button type="button" id="galleryReshuffleButton" onclick="reshuffleGallery()" class="hidden toolbar-icon-button" title="ערבוב מחדש של הסדר האקראי" aria-label="ערבב מחדש">
+                                <i data-lucide="refresh-cw" class="w-4 h-4"></i>
+                            </button>
+                        </div>
+                    </div>
+                    <div class="view-field view-field-density">
+                        <span class="view-field-label" aria-hidden="true"><i data-lucide="scaling" class="w-3.5 h-3.5"></i>גודל</span>
                         <div class="segmented density-toggle" role="group" aria-label="גודל הכרטיסים">
                             <button type="button" data-density="compact" onclick="setGalleryDensity('compact')" aria-pressed="false" title="כרטיסים קטנים" aria-label="קטן"><i data-lucide="grid-3x3" class="w-4 h-4"></i></button>
                             <button type="button" data-density="comfortable" onclick="setGalleryDensity('comfortable')" aria-pressed="true" title="כרטיסים בינוניים" aria-label="בינוני"><i data-lucide="layout-grid" class="w-4 h-4"></i></button>
                             <button type="button" data-density="large" onclick="setGalleryDensity('large')" aria-pressed="false" title="כרטיסים גדולים" aria-label="גדול"><i data-lucide="rectangle-horizontal" class="w-4 h-4"></i></button>
                         </div>
+                    </div>
+                    <div class="view-field view-field-layout">
+                        <span class="view-field-label" aria-hidden="true"><i data-lucide="layout-panel-left" class="w-3.5 h-3.5"></i>פריסה</span>
                         <div class="segmented density-toggle layout-toggle" role="group" aria-label="פריסת הגלריה">
                             <button type="button" data-layout="grid" onclick="setGalleryLayout('grid')" aria-pressed="true" title="רשת: משבצות אחידות" aria-label="רשת"><i data-lucide="grid-2x2" class="w-4 h-4"></i></button>
                             <button type="button" data-layout="masonry" onclick="setGalleryLayout('masonry')" aria-pressed="false" title="פסיפס: כל תמונה ביחס שלה, בלי חיתוך" aria-label="פסיפס"><i data-lucide="layout-dashboard" class="w-4 h-4"></i></button>
                         </div>
-                        <!-- חלון קיצורי המקלדת (גם "?" במקלדת). בטלפון מוסתר. -->
-                        <button type="button" onclick="openShortcutsHelp()" class="btn btn-icon btn-ghost shortcuts-help-button" title="קיצורי מקלדת (?)" aria-label="קיצורי מקלדת" aria-haspopup="dialog" aria-keyshortcuts="?"><i data-lucide="keyboard" class="w-4 h-4"></i></button>
                     </div>
+                    <!-- חלון קיצורי המקלדת (גם "?" במקלדת). בטלפון מוסתר. -->
+                    <button type="button" onclick="openShortcutsHelp()" class="btn btn-icon btn-ghost shortcuts-help-button" title="קיצורי מקלדת (?)" aria-label="קיצורי מקלדת" aria-haspopup="dialog" aria-keyshortcuts="?"><i data-lucide="keyboard" class="w-4 h-4"></i></button>
                 </div>
 
                 <!-- הכלים: חיפוש חכם ואנשים, ואחריהם מצגת, מסך גדול, פריט אקראי ובחירה

@@ -859,6 +859,9 @@ function syncRandomSortControls() {
     const random = window.state.gallerySort === 'random';
     const select = document.getElementById('gallerySortSelect');
     if (select && select.value !== window.state.gallerySort) select.value = window.state.gallerySort;
+    // הסמל שליד בורר המיון מתחלף לפי המיון (לוח "תצוגה" ב-index.html).
+    const sortField = select?.closest('.view-field-sort');
+    if (sortField) sortField.dataset.sort = select.value || 'newest';
     document.getElementById('galleryReshuffleButton')?.classList.toggle('hidden', !random);
 }
 

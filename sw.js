@@ -1,6 +1,6 @@
 // מעטפת האפליקציה והסמל נשמרים לעבודה מהירה וגם במצב לא מקוון.
 // שם המטמון נושא מספר גרסה; העלאת המספר מפילה את הגרסאות הישנות ב-activate.
-const CACHE_VERSION = "v87";
+const CACHE_VERSION = "v88";
 const CACHE_NAME = `simchat-gallery-shell-${CACHE_VERSION}`;
 const CACHE_PREFIX = "simchat-gallery-shell-";
 
@@ -41,6 +41,7 @@ const APP_SHELL = [
   "./gallery-random.js",
   "./first-load.js",
   "./hero-mosaic.js",
+  "./first-visit-intro.js",
   "./search-history.js",
   "./search-history-ui.js",
   "./search-suggest.js",

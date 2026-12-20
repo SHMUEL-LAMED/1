@@ -3,8 +3,8 @@
    --------------------------------------------------------------------------
    שפת העיצוב "זוהר" הוסרה, והאתר חזר לעיצוב הקודם שב-styles.css. בקובץ הזה
    נשאר רק הסגנון של שני הרכיבים שנוספו יחד איתה: הלוגו שמעל התצוגה המלאה
-   ויוצר הסרטונים. הוא משתמש רק באסימונים של styles.css ואינו משנה את המראה
-   הכללי של האתר. שם הקובץ נשאר aurora.css כי index.html, admin.html ו-sw.js
+   ויוצר הסרטונים. הוא משתמש רק באסימונים של styles.css. בסוף הקובץ: העיצוב
+   של סרגל הכלים ושל לוח "תצוגה" (צלם, מיון, גודל ופריסה). שם הקובץ נשאר aurora.css כי index.html, admin.html ו-sw.js
    מפנים אליו בשם הזה.
    ========================================================================== */
 
@@ -257,21 +257,6 @@ body.archive-wide:not(.gallery-locked) .gallery-layout { grid-template-areas:"st
 #archiveFocus[aria-pressed="true"] { background:var(--accent-tint-2); color:var(--accent-ink); }
 
 /* Photo mounts and archive controls */
-body .gallery-stage .gallery-toolbar {
-  background: linear-gradient(120deg, var(--surface), var(--surface-raised));
-  border-block-start: 3px solid var(--accent);
-  box-shadow: 0 8px 24px -18px var(--ink-2);
-}
-.gallery-toolbar .toolbar-view { gap: 6px; }
-.gallery-toolbar #photographerSelect {
-  border-color: var(--accent);
-  color: var(--accent-ink);
-  font-weight: 700;
-}
-.gallery-toolbar #photographerSelect:has(option:checked:not([value=""])) {
-  background-color: var(--accent-tint-2);
-}
-.gallery-toolbar .toolbar-actions { margin-block-start: 4px; padding-block-start: 12px; }
 .collections-deck .collections-title { font-family: var(--font-serif); }
 .collections-deck .collection-card.is-active {
   background: var(--accent-tint-2);
@@ -294,12 +279,6 @@ body .gallery-stage .gallery-toolbar {
   #photosGrid .gallery-card:hover { border-color: var(--accent); }
 }
 @media (max-width: 650px) {
-  .gallery-toolbar .toolbar-view > .toolbar-group-label { display: none; }
-  .gallery-toolbar .toolbar-view > select.toolbar-select {
-    flex: 1 1 calc(50% - 6px);
-    width: calc(50% - 6px);
-    min-height: 44px;
-  }
   #photosGrid .gallery-caption { padding-inline: 3px; }
 }
 
@@ -499,4 +478,835 @@ button:has(> .drive-button-label)[title^="נשמר"] { box-shadow: inset 0 0 0 2
   .collections-deck .folder-card-delete:hover { background: var(--danger-tint); color: var(--danger); }
   .collections-deck .collection-card-children { display: none; }
   .collections-deck .folder-photographer-empty { flex: 1 0 100%; }
+}
+
+
+/* ==========================================================================
+   סרגל הכלים של הגלריה ולוח "תצוגה"
+   --------------------------------------------------------------------------
+   ארבע שכבות (index.html): חיפוש ו"סינון"; לוח "תצוגה" עם ארבעה שדות מתויגים —
+   צלם, מיון, גודל ופריסה; הכלים ומונה הפריטים; שבבי המסננים הפעילים.
+   רק אסימונים של styles.css, ולכן מצב בהיר וכהה מתאימים מעצמם.
+   ========================================================================== */
+
+/* --- המעטפת: משטח מורם עם קו זהב דק בראשו --------------------------------- */
+body .gallery-stage .gallery-toolbar {
+  gap: 12px;
+  padding: clamp(12px, 1.4vw, 18px);
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  background:
+    radial-gradient(120% 80% at 100% 0%, var(--accent-tint-1), transparent 60%),
+    linear-gradient(180deg, var(--surface-raised), var(--surface));
+  box-shadow:
+    inset 0 1px 0 var(--highlight),
+    0 1px 2px rgb(0 0 0 / .04),
+    0 14px 34px -22px rgb(0 0 0 / .45);
+  overflow: visible;
+}
+body .gallery-stage .gallery-toolbar::before {
+  content: "";
+  position: absolute;
+  inset-block-start: -1px;
+  inset-inline: 22px;
+  block-size: 2px;
+  border-radius: 0 0 2px 2px;
+  background: linear-gradient(90deg, transparent, var(--accent) 22%, var(--accent-strong) 50%, var(--accent) 78%, transparent);
+  opacity: .9;
+  pointer-events: none;
+}
+
+/* --- שכבה 1: החיפוש וכפתור הסינון ---------------------------------------- */
+.gallery-toolbar .toolbar-main { gap: 10px; flex-wrap: nowrap; }
+.gallery-toolbar .gallery-search {
+  min-block-size: 46px;
+  border-radius: 14px;
+  background-color: var(--surface-raised);
+  box-shadow: inset 0 1px 2px rgb(0 0 0 / .05);
+  transition: border-color var(--dur-1) var(--ease-out), box-shadow var(--dur-1) var(--ease-out);
+}
+.gallery-toolbar .gallery-search:focus-within {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 4px var(--accent-tint-2);
+}
+.gallery-toolbar .gallery-search > svg,
+.gallery-toolbar .gallery-search > i { color: var(--accent); }
+.gallery-toolbar .toolbar-filter-toggle {
+  flex: none;
+  min-block-size: 46px;
+  padding-inline: 16px;
+  border-radius: 14px;
+  font-weight: 700;
+}
+
+/* --- שכבה 2: לוח "תצוגה" ------------------------------------------------- */
+.gallery-toolbar .view-panel {
+  display: grid;
+  grid-template-columns: minmax(150px, 1fr) minmax(210px, 1.35fr) auto auto auto;
+  align-items: end;
+  gap: 0;
+  margin: 0;
+  padding: 10px 6px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background-color: var(--surface-inset, var(--surface-2));
+  box-shadow: inset 0 1px 3px rgb(0 0 0 / .05);
+}
+.view-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-inline-size: 0;
+  padding-inline: 12px;
+}
+.view-field + .view-field { border-inline-start: 1px solid var(--line); }
+.view-field-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding-inline-start: 2px;
+  color: var(--ink-3);
+  font: 700 var(--t-micro)/1 var(--font-sans);
+  letter-spacing: .02em;
+  white-space: nowrap;
+}
+.view-field-label svg,
+.view-field-label i {
+  inline-size: 14px;
+  block-size: 14px;
+  color: var(--accent);
+}
+.view-field-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-inline-size: 0;
+}
+
+/* בוררי הצלם והמיון: אותו "שדה" מעוגל, ברוחב מלא של התא */
+body .view-panel select.toolbar-select {
+  flex: 1 1 auto;
+  inline-size: 100%;
+  max-inline-size: none;
+  min-inline-size: 0;
+  min-block-size: 40px;
+  padding-inline-start: 12px;
+  border: 1px solid var(--line-input, var(--line));
+  border-radius: 12px;
+  background-color: var(--surface-raised);
+  color: var(--ink-1);
+  font: 600 var(--t-small)/1.2 var(--font-sans);
+  box-shadow: 0 1px 2px rgb(0 0 0 / .05);
+  transition: border-color var(--dur-1) var(--ease-out), box-shadow var(--dur-1) var(--ease-out), background-color var(--dur-1) var(--ease-out);
+}
+body .view-panel select.toolbar-select:hover { border-color: var(--line-accent); }
+body .view-panel select.toolbar-select:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-tint-3);
+}
+/* צלם נבחר: השדה נצבע, כדי שיהיה ברור שהגלריה מסוננת */
+body .view-panel #photographerSelect:has(option:checked:not([value=""])) {
+  border-color: var(--accent);
+  background-color: var(--accent-tint-2);
+  color: var(--accent-ink);
+  font-weight: 700;
+}
+
+/* סמל המיון: בתוך השדה, בצד ההתחלה, ומתחלף לפי data-sort (gallery.js) */
+body .view-panel .view-field-sort select.toolbar-select { padding-inline-start: 38px; }
+.sort-glyph {
+  position: absolute;
+  inset-inline-start: 12px;
+  inset-block: 0;
+  display: inline-flex;
+  align-items: center;
+  color: var(--accent);
+  pointer-events: none;
+  z-index: 1;
+}
+.sort-glyph > * { display: none; inline-size: 16px; block-size: 16px; }
+.view-field-sort[data-sort="newest"] .sort-glyph-newest,
+.view-field-sort[data-sort="oldest"] .sort-glyph-oldest,
+.view-field-sort[data-sort="name"] .sort-glyph-name,
+.view-field-sort[data-sort="random"] .sort-glyph-random,
+.view-field-sort[data-sort="manual"] .sort-glyph-manual { display: block; }
+.view-field-sort:not([data-sort]) .sort-glyph-newest { display: block; }
+
+/* "סדר ידני" ו"ערבב מחדש": ריבועים באותו גובה כמו השדה */
+.view-panel .toolbar-icon-button {
+  flex: none;
+  inline-size: 40px;
+  min-block-size: 40px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background-color: var(--surface-raised);
+  color: var(--ink-2);
+  box-shadow: 0 1px 2px rgb(0 0 0 / .05);
+}
+.view-panel .toolbar-icon-button:hover {
+  border-color: var(--line-accent);
+  color: var(--accent-ink);
+}
+.view-panel .toolbar-icon-button[aria-pressed="true"] {
+  border-color: var(--accent);
+  background-color: var(--accent-tint-2);
+  color: var(--accent-ink);
+}
+#galleryReshuffleButton:not(.hidden) svg { transition: rotate 420ms var(--ease-out); }
+#galleryReshuffleButton:hover svg { rotate: 180deg; }
+
+/* מתגי הגודל והפריסה */
+.view-panel .segmented {
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background-color: var(--surface-2);
+}
+.view-panel .segmented > button {
+  min-block-size: 32px;
+  min-inline-size: 36px;
+  padding-inline: 0;
+  border-radius: 9px;
+  color: var(--ink-3);
+}
+.view-panel .segmented > button:hover { color: var(--ink-1); background-color: var(--surface-raised); }
+.view-panel .segmented > [aria-pressed="true"] {
+  background-color: var(--surface-raised);
+  color: var(--accent-ink);
+  box-shadow: 0 1px 3px rgb(0 0 0 / .12), inset 0 0 0 1px var(--line-accent);
+}
+.view-panel .shortcuts-help-button {
+  align-self: end;
+  margin-inline: 6px;
+  inline-size: 40px;
+  block-size: 40px;
+  border-radius: 12px;
+  color: var(--ink-3);
+}
+.view-panel .shortcuts-help-button:hover { color: var(--accent-ink); background-color: var(--surface-raised); }
+
+/* --- שכבה 3: הכלים ומונה הפריטים ---------------------------------------- */
+.gallery-toolbar .toolbar-actions {
+  gap: 8px;
+  margin-block-start: 0;
+  padding-block-start: 12px;
+  border-block-start: 1px dashed var(--line);
+}
+.gallery-toolbar .tool-button {
+  min-block-size: 38px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background-color: var(--surface-raised);
+  transition: transform var(--dur-1) var(--ease-out), border-color var(--dur-1) var(--ease-out), background-color var(--dur-1) var(--ease-out), box-shadow var(--dur-1) var(--ease-out);
+}
+.gallery-toolbar .tool-button:hover {
+  border-color: var(--line-accent);
+  box-shadow: 0 6px 14px -10px rgb(0 0 0 / .45);
+  transform: translateY(-1px);
+}
+.gallery-toolbar .tool-button.is-accent {
+  border-color: var(--line-accent);
+  background: linear-gradient(180deg, var(--accent-tint-1), var(--accent-tint-2));
+  color: var(--accent-ink);
+}
+.gallery-toolbar .tool-button.is-accent:hover { background: var(--accent-tint-2); }
+#archiveFocus[aria-pressed="true"] { border-color: var(--accent); }
+.gallery-toolbar #imageCounter {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background-color: var(--surface-raised);
+  color: var(--ink-2);
+  font-weight: 700;
+}
+.gallery-toolbar #imageCounter::before {
+  content: "";
+  inline-size: 7px;
+  block-size: 7px;
+  border-radius: 50%;
+  background-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-tint-2);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gallery-toolbar .tool-button:hover { transform: none; }
+  #galleryReshuffleButton:hover svg { rotate: none; }
+}
+
+/* --- סרגל צר (container query על הסרגל, מעל 767px) ----------------------- */
+@container (max-width: 700px) {
+  .gallery-toolbar .view-panel {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+    row-gap: 12px;
+  }
+  .view-field-photographer { grid-column: 1; }
+  .view-field-sort { grid-column: 2 / -1; }
+  .view-field-density { grid-column: 1; border-inline-start: 0 !important; }
+  .view-field-layout { grid-column: 2; }
+  .view-panel .shortcuts-help-button { grid-column: 3; grid-row: 2; }
+  .view-field-density .segmented,
+  .view-field-layout .segmented { align-self: start; }
+}
+
+/* --- טלפון (≤767): לוח בשתי עמודות, פקדי מגע של 44px ---------------------- */
+@media (max-width: 767px) {
+  body .gallery-stage .gallery-toolbar {
+    gap: 10px;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+  }
+  body .gallery-stage .gallery-toolbar::before { content: none; }
+  .gallery-toolbar .toolbar-main { flex-wrap: nowrap; }
+  .gallery-toolbar .gallery-search,
+  .gallery-toolbar .toolbar-filter-toggle { min-block-size: var(--control-touch); }
+
+  .gallery-toolbar .view-panel {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 12px 0;
+    padding: 12px 4px;
+    border-radius: 18px;
+    background:
+      radial-gradient(120% 90% at 100% 0%, var(--accent-tint-1), transparent 65%),
+      var(--surface);
+    box-shadow: inset 0 1px 0 var(--highlight), 0 10px 26px -20px rgb(0 0 0 / .5);
+  }
+  .view-field { padding-inline: 10px; }
+  .view-field-photographer { grid-column: 1; }
+  .view-field-sort { grid-column: 2; }
+  .view-field-density { grid-column: 1; border-inline-start: 0 !important; }
+  .view-field-layout { grid-column: 2; }
+  .view-panel .shortcuts-help-button { display: none; }
+
+  body .view-panel select.toolbar-select {
+    min-block-size: var(--control-touch);
+    padding-inline-end: 30px;
+    background-position: left 10px center;
+  }
+  body .view-panel .view-field-sort select.toolbar-select { padding-inline-start: 34px; }
+  .sort-glyph { inset-inline-start: 10px; }
+  .view-panel .toolbar-icon-button { inline-size: var(--control-touch); min-block-size: var(--control-touch); }
+
+  .view-panel .segmented { display: flex; inline-size: 100%; padding: 2px; }
+  .view-panel .segmented > button {
+    flex: 1 1 0;
+    min-block-size: 40px;
+    min-inline-size: 0;
+  }
+
+  .gallery-toolbar .toolbar-actions { border-block-start: 0; padding-block-start: 0; }
+  .gallery-toolbar .tool-button:hover { transform: none; }
+}
+
+/* ==========================================================================
+   תנועה בסרגל הכלים — רק כשהצופה לא ביקש להפחית תנועה
+   --------------------------------------------------------------------------
+   - "גלולה" שמחליקה בין האפשרויות במתגי הגודל והפריסה (בלי JS: :has לפי
+     הכפתור הלחוץ);
+   - כניסה מדורגת של שדות הלוח ושל כפתורי הכלים;
+   - סמל המיון קופץ ומסתובב בכל החלפת מיון (display מאתחל את האנימציה);
+   - ברק זהב שחולף על הקו העליון, וברק שחולף על כפתור בריחוף;
+   - נקודת המונה פועמת, ומונה המסננים "קופץ" כשהוא מופיע.
+   ========================================================================== */
+
+/* --- הגלולה המחליקה (גם בלי תנועה: היא שמסמנת את הבחירה) ------------------- */
+.view-panel .segmented {
+  position: relative;
+  display: inline-grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(36px, 1fr);
+  isolation: isolate;
+  --seg-count: 3;
+  --seg-index: 0;
+}
+.view-panel .layout-toggle { --seg-count: 2; }
+.view-panel .segmented::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset-block: 3px;
+  inset-inline-start: calc(3px + (100% - 6px) / var(--seg-count) * var(--seg-index));
+  inline-size: calc((100% - 6px) / var(--seg-count));
+  border-radius: 9px;
+  background-color: var(--surface-raised);
+  box-shadow: 0 2px 6px rgb(0 0 0 / .14), inset 0 0 0 1px var(--line-accent);
+}
+.view-panel .segmented:has(> :nth-child(2)[aria-pressed="true"]) { --seg-index: 1; }
+.view-panel .segmented:has(> :nth-child(3)[aria-pressed="true"]) { --seg-index: 2; }
+.view-panel .segmented > button,
+.view-panel .segmented > button:hover,
+.view-panel .segmented > [aria-pressed="true"] {
+  background-color: transparent;
+  box-shadow: none;
+}
+.view-panel .segmented > [aria-pressed="true"] { color: var(--accent-ink); }
+@media (max-width: 767px) {
+  .view-panel .segmented { display: grid; padding: 2px; }
+  .view-panel .segmented::before {
+    inset-block: 2px;
+    inset-inline-start: calc(2px + (100% - 4px) / var(--seg-count) * var(--seg-index));
+    inline-size: calc((100% - 4px) / var(--seg-count));
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes toolbar-rise {
+    from { opacity: 0; transform: translateY(10px) scale(.98); filter: blur(4px); }
+    to   { opacity: 1; transform: none; filter: none; }
+  }
+  @keyframes toolbar-sheen {
+    0%   { background-position: 200% 0; }
+    100% { background-position: -200% 0; }
+  }
+  @keyframes sort-glyph-pop {
+    0%   { opacity: 0; transform: scale(.4) rotate(-120deg); }
+    60%  { opacity: 1; transform: scale(1.18) rotate(8deg); }
+    100% { transform: none; }
+  }
+  @keyframes counter-pulse {
+    0%, 100% { box-shadow: 0 0 0 3px var(--accent-tint-2); }
+    50%      { box-shadow: 0 0 0 6px transparent; }
+  }
+  @keyframes badge-pop {
+    0%   { transform: scale(0); }
+    70%  { transform: scale(1.25); }
+    100% { transform: scale(1); }
+  }
+  @keyframes search-glow {
+    0%, 100% { box-shadow: 0 0 0 4px var(--accent-tint-2); }
+    50%      { box-shadow: 0 0 0 6px var(--accent-tint-1), 0 0 24px -6px var(--accent); }
+  }
+
+  /* הגלולה מחליקה בקפיץ קל */
+  .view-panel .segmented::before {
+    transition: inset-inline-start 380ms cubic-bezier(.34, 1.4, .5, 1);
+  }
+  .view-panel .segmented > button svg { transition: transform 220ms var(--ease-out); }
+  .view-panel .segmented > button:active svg { transform: scale(.82); }
+  .view-panel .segmented > [aria-pressed="true"] svg { transform: scale(1.1); }
+
+  /* כניסה מדורגת */
+  .gallery-toolbar .toolbar-main,
+  .view-panel > *,
+  .gallery-toolbar .toolbar-actions > * {
+    animation: toolbar-rise 520ms cubic-bezier(.2, .8, .2, 1) backwards;
+  }
+  .gallery-toolbar .toolbar-main { animation-delay: 0ms; }
+  .view-panel > :nth-child(1) { animation-delay: 70ms; }
+  .view-panel > :nth-child(2) { animation-delay: 130ms; }
+  .view-panel > :nth-child(3) { animation-delay: 190ms; }
+  .view-panel > :nth-child(4) { animation-delay: 250ms; }
+  .view-panel > :nth-child(5) { animation-delay: 310ms; }
+  .gallery-toolbar .toolbar-actions > :nth-child(1) { animation-delay: 340ms; }
+  .gallery-toolbar .toolbar-actions > :nth-child(2) { animation-delay: 390ms; }
+  .gallery-toolbar .toolbar-actions > :nth-child(3) { animation-delay: 430ms; }
+  .gallery-toolbar .toolbar-actions > :nth-child(4) { animation-delay: 470ms; }
+  .gallery-toolbar .toolbar-actions > :nth-child(5) { animation-delay: 510ms; }
+
+  /* ברק זהב על הקו העליון */
+  body .gallery-stage .gallery-toolbar::before {
+    background:
+      linear-gradient(90deg, transparent 0%, rgb(255 244 214 / .95) 50%, transparent 100%) 0 0 / 40% 100% no-repeat,
+      linear-gradient(90deg, transparent, var(--accent) 22%, var(--accent-strong) 50%, var(--accent) 78%, transparent);
+    background-size: 30% 100%, 100% 100%;
+    animation: toolbar-sheen 6s ease-in-out infinite;
+  }
+
+  /* סמל המיון: קפיצה וסיבוב בכל החלפה */
+  .view-field-sort .sort-glyph > * { animation: sort-glyph-pop 460ms cubic-bezier(.3, 1.5, .5, 1) both; }
+
+  /* ברק שחולף על כפתור הכלים בריחוף */
+  .gallery-toolbar .tool-button { position: relative; overflow: hidden; }
+  .gallery-toolbar .tool-button::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(105deg, transparent 35%, rgb(255 255 255 / .45) 50%, transparent 65%);
+    transform: translateX(120%);
+    pointer-events: none;
+  }
+  .gallery-toolbar .tool-button:hover::after {
+    transform: translateX(-120%);
+    transition: transform 700ms var(--ease-out);
+  }
+  .gallery-toolbar .tool-button svg { transition: transform 260ms cubic-bezier(.3, 1.5, .5, 1); }
+  .gallery-toolbar .tool-button:hover svg { transform: scale(1.15) rotate(-6deg); }
+
+  /* השדות: הרמה קלה בריחוף */
+  body .view-panel select.toolbar-select:hover,
+  .view-panel .toolbar-icon-button:hover { transform: translateY(-1px); }
+  body .view-panel select.toolbar-select,
+  .view-panel .toolbar-icon-button { transition: transform 200ms var(--ease-out), border-color var(--dur-1) var(--ease-out), box-shadow 200ms var(--ease-out), background-color var(--dur-1) var(--ease-out); }
+  .view-field:focus-within .view-field-label svg { animation: badge-pop 360ms cubic-bezier(.3, 1.5, .5, 1); }
+  .view-field:focus-within .view-field-label { color: var(--accent-ink); }
+
+  /* מונה, מונה המסננים והחיפוש */
+  .gallery-toolbar #imageCounter::before { animation: counter-pulse 2.4s ease-in-out infinite; }
+  .filter-count:not([hidden]) { animation: badge-pop 360ms cubic-bezier(.3, 1.5, .5, 1); }
+  .gallery-toolbar .gallery-search:focus-within { animation: search-glow 2.2s ease-in-out infinite; }
+}
+
+/* חלונית הסינון במסך רחב: הסרגל החדש גבוה יותר (כ-290px עם לוח "תצוגה"),
+   ולכן התחתית שלה — וכפתור "סיום" — נשארות בתוך המסך רק עם תקרה נמוכה יותר. */
+@media (min-width: 768px) {
+  .gallery-toolbar .filter-panel {
+    max-block-size: max(220px, min(78vh, calc(100dvh - var(--header-h) - 340px)));
+  }
+}
+
+/* ==========================================================================
+   הפתיח של הביקור הראשון (first-visit-intro.js)
+   --------------------------------------------------------------------------
+   תמיד כהה (לילה של שמחה, זהב על כחול־ירקרק עמוק), בלי תלות במצב התצוגה.
+   סדר הכניסה: חותם (0–1.4s) → כותרת אות אחר אות (0.9–2.2s) → פתיח, מסגרות
+   ויכולות (1.9–2.6s) → כפתור הכניסה (2.6s). היציאה: חור שגדל מהמרכז.
+   ========================================================================== */
+@property --intro-hole {
+  syntax: "<length-percentage>";
+  inherits: false;
+  initial-value: 0%;
+}
+
+html.intro-open,
+html.intro-open body { overflow: hidden; }
+
+.first-intro {
+  --gold-1: #FBE7B5;
+  --gold-2: #E2B866;
+  --gold-3: #A8742C;
+  --px: .5;
+  --py: .5;
+  position: fixed;
+  inset: 0;
+  z-index: 2147483000;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  padding: clamp(16px, 4vw, 48px);
+  background:
+    radial-gradient(ellipse 80% 60% at calc(var(--px) * 100%) calc(var(--py) * 100%), rgb(47 111 143 / .28), transparent 70%),
+    radial-gradient(ellipse 120% 90% at 50% 110%, #12393f 0%, transparent 60%),
+    linear-gradient(160deg, #07161c 0%, #0b2329 45%, #081a20 100%);
+  color: #F4F1EA;
+  font-family: var(--font-sans);
+  text-align: center;
+  isolation: isolate;
+}
+.intro-sparks,
+.intro-rays,
+.intro-glow {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+}
+.intro-sparks { inline-size: 100%; block-size: 100%; }
+.intro-rays {
+  inset: -50%;
+  background: repeating-conic-gradient(from 0deg at 50% 50%, rgb(226 184 102 / .07) 0deg 6deg, transparent 6deg 18deg);
+  mask-image: radial-gradient(circle at 50% 50%, #000 0%, transparent 55%);
+  -webkit-mask-image: radial-gradient(circle at 50% 50%, #000 0%, transparent 55%);
+  opacity: 0;
+}
+.intro-glow {
+  background: radial-gradient(circle at 50% 38%, rgb(226 184 102 / .22), transparent 42%);
+  opacity: 0;
+}
+
+.intro-stage {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: clamp(10px, 1.8vh, 18px);
+  max-inline-size: 760px;
+  transform: translate(calc((var(--px) - .5) * -14px), calc((var(--py) - .5) * -10px));
+  transition: transform 600ms cubic-bezier(.2, .8, .2, 1);
+}
+
+/* החותם */
+.intro-seal { inline-size: clamp(84px, 13vh, 120px); block-size: auto; overflow: visible; filter: drop-shadow(0 0 18px rgb(226 184 102 / .45)); }
+.intro-seal .seal-ring,
+.intro-seal .seal-diamond {
+  fill: none;
+  stroke: url(#introGold);
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-dasharray: 360;
+  stroke-dashoffset: 360;
+}
+.intro-seal .seal-ring-inner { stroke-width: 1; opacity: .7; }
+.intro-seal .seal-ticks line { stroke: var(--gold-2); stroke-width: 1.4; stroke-linecap: round; opacity: 0; }
+.intro-seal .seal-core { fill: url(#introGold); transform-origin: 60px 60px; transform: scale(0) rotate(-90deg); }
+
+.intro-eyebrow {
+  margin: 0;
+  color: var(--gold-2);
+  font: 700 clamp(12px, 1.6vh, 14px)/1.3 var(--font-sans);
+  letter-spacing: .18em;
+  opacity: 0;
+}
+.intro-title {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: .05em;
+  margin: 0;
+  font: 400 clamp(40px, 8.5vw, 104px)/1 var(--font-serif, serif);
+}
+.intro-line { display: block; white-space: nowrap; }
+.intro-line-b { font-weight: 700; }
+/* הזהב על כל אות לחוד (background-clip על ההורה אינו עובר דרך אותיות שזזות),
+   והברק עובר מאות לאות לפי --i */
+.intro-line-b .intro-letter {
+  background: linear-gradient(100deg, var(--gold-3) 0%, var(--gold-2) 30%, #fff6dc 48%, var(--gold-1) 52%, var(--gold-2) 70%, var(--gold-3) 100%);
+  background-size: 400% 100%;
+  background-position: 100% 0;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 0 18px rgb(226 184 102 / .35));
+}
+.intro-letter { display: inline-block; opacity: 0; }
+.intro-space { display: inline-block; inline-size: .28em; }
+.intro-lede {
+  margin: 0;
+  color: rgb(244 241 234 / .82);
+  font: 500 clamp(15px, 2.2vh, 20px)/1.5 var(--font-sans);
+  opacity: 0;
+}
+
+/* המסגרות: אלבום קטן שנפרש */
+.intro-frames {
+  position: relative;
+  display: flex;
+  justify-content: center;
+  gap: clamp(10px, 2vw, 18px);
+  margin-block: clamp(4px, 1.5vh, 14px);
+  perspective: 900px;
+}
+.intro-frame {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 8px 8px 10px;
+  border-radius: 14px;
+  background: linear-gradient(180deg, rgb(255 255 255 / .1), rgb(255 255 255 / .03));
+  border: 1px solid rgb(226 184 102 / .35);
+  box-shadow: 0 18px 40px -18px rgb(0 0 0 / .8), inset 0 1px 0 rgb(255 255 255 / .12);
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+  opacity: 0;
+}
+.intro-frame-photo {
+  display: grid;
+  place-items: center;
+  inline-size: clamp(70px, 11vh, 104px);
+  aspect-ratio: 4 / 3;
+  border-radius: 9px;
+  background:
+    radial-gradient(circle at 30% 25%, rgb(251 231 181 / .35), transparent 55%),
+    linear-gradient(135deg, #1d4f5e, #0f2f38);
+}
+.intro-frame[data-icon="sparkle"] .intro-frame-photo { background: radial-gradient(circle at 70% 30%, rgb(251 231 181 / .45), transparent 55%), linear-gradient(135deg, #6a4a1c, #2c2010); }
+.intro-frame[data-icon="film"] .intro-frame-photo { background: radial-gradient(circle at 40% 70%, rgb(140 190 220 / .35), transparent 55%), linear-gradient(135deg, #24405e, #111f30); }
+.intro-frame svg { inline-size: 40%; block-size: auto; fill: none; stroke: var(--gold-1); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.intro-frame figcaption { color: rgb(244 241 234 / .8); font: 600 12px/1 var(--font-sans); }
+
+.intro-features {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.intro-features li {
+  padding: 7px 14px;
+  border: 1px solid rgb(226 184 102 / .3);
+  border-radius: 999px;
+  background: rgb(255 255 255 / .05);
+  color: rgb(244 241 234 / .9);
+  font: 600 13px/1.2 var(--font-sans);
+  opacity: 0;
+}
+
+.intro-enter {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  margin-block-start: clamp(6px, 1.5vh, 14px);
+  padding: 16px 34px;
+  border: 0;
+  border-radius: 999px;
+  background: linear-gradient(135deg, var(--gold-1), var(--gold-2) 50%, var(--gold-3));
+  color: #1b1408;
+  font: 800 clamp(16px, 2.2vh, 19px)/1 var(--font-sans);
+  cursor: pointer;
+  overflow: hidden;
+  box-shadow: 0 0 0 1px rgb(255 240 200 / .5) inset, 0 14px 36px -10px rgb(226 184 102 / .7);
+  opacity: 0;
+}
+.intro-enter svg { inline-size: 20px; block-size: 20px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.intro-enter::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(110deg, transparent 30%, rgb(255 255 255 / .65) 50%, transparent 70%);
+  transform: translateX(130%);
+}
+.intro-enter:focus-visible { outline: 3px solid #fff6dc; outline-offset: 4px; }
+
+.intro-skip {
+  position: absolute;
+  inset-block-start: clamp(14px, 3vh, 28px);
+  inset-inline-start: clamp(14px, 3vw, 28px);
+  padding: 9px 16px;
+  border: 1px solid rgb(244 241 234 / .25);
+  border-radius: 999px;
+  background: rgb(255 255 255 / .06);
+  color: rgb(244 241 234 / .85);
+  font: 600 14px/1 var(--font-sans);
+  cursor: pointer;
+  opacity: 0;
+  transition: background-color 160ms, border-color 160ms, color 160ms;
+}
+.intro-skip:hover { background: rgb(255 255 255 / .14); border-color: var(--gold-2); color: #fff; }
+.intro-skip:focus-visible { outline: 2px solid var(--gold-1); outline-offset: 3px; }
+
+.intro-confetti {
+  position: fixed;
+  inset: 0;
+  z-index: 2147483001;
+  inline-size: 100vw;
+  block-size: 100vh;
+  pointer-events: none;
+}
+
+/* --- בלי תנועה: הכול גלוי מיד, והיציאה היא דהייה ---------------------------- */
+@media (prefers-reduced-motion: reduce) {
+  .first-intro .intro-eyebrow,
+  .first-intro .intro-letter,
+  .first-intro .intro-lede,
+  .first-intro .intro-frame,
+  .first-intro .intro-features li,
+  .first-intro .intro-enter,
+  .first-intro .intro-skip,
+  .first-intro .intro-glow { opacity: 1; }
+  .first-intro .seal-ring,
+  .first-intro .seal-diamond { stroke-dashoffset: 0; }
+  .first-intro .seal-ticks line { opacity: .8; }
+  .first-intro .seal-core { transform: none; }
+  .first-intro .intro-stage { transform: none; }
+  .first-intro.is-leaving { opacity: 0; transition: opacity 200ms linear; }
+}
+
+/* --- התנועה ------------------------------------------------------------------- */
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes intro-draw { to { stroke-dashoffset: 0; } }
+  @keyframes intro-fade-in { to { opacity: 1; } }
+  @keyframes intro-tick { to { opacity: .85; } }
+  @keyframes intro-core {
+    0%   { transform: scale(0) rotate(-90deg); }
+    70%  { transform: scale(1.25) rotate(8deg); }
+    100% { transform: scale(1) rotate(0); }
+  }
+  @keyframes intro-seal-breathe {
+    0%, 100% { filter: drop-shadow(0 0 14px rgb(226 184 102 / .35)); }
+    50%      { filter: drop-shadow(0 0 30px rgb(226 184 102 / .75)); }
+  }
+  @keyframes intro-letter-in {
+    0%   { opacity: 0; transform: translateY(.45em) rotateX(70deg) scale(.9); }
+    100% { opacity: 1; transform: none; }
+  }
+  @keyframes intro-rise {
+    0%   { opacity: 0; transform: translateY(16px); filter: blur(6px); }
+    100% { opacity: 1; transform: none; filter: none; }
+  }
+  @keyframes intro-shimmer { 0%, 35% { background-position: 100% 0; } 100% { background-position: 0% 0; } }
+  @keyframes intro-rays-spin { to { rotate: 360deg; } }
+  @keyframes intro-frame-a { 0% { opacity: 0; transform: translate(60px, 30px) rotate(0) scale(.7); } 100% { opacity: 1; transform: translateY(6px) rotate(9deg); } }
+  @keyframes intro-frame-b { 0% { opacity: 0; transform: translateY(40px) scale(.7); } 100% { opacity: 1; transform: translateY(-8px); } }
+  @keyframes intro-frame-c { 0% { opacity: 0; transform: translate(-60px, 30px) rotate(0) scale(.7); } 100% { opacity: 1; transform: translateY(6px) rotate(-9deg); } }
+  @keyframes intro-float { 0%, 100% { translate: 0 0; } 50% { translate: 0 -6px; } }
+  @keyframes intro-enter-in {
+    0%   { opacity: 0; transform: translateY(18px) scale(.85); }
+    70%  { opacity: 1; transform: translateY(-3px) scale(1.04); }
+    100% { opacity: 1; transform: none; }
+  }
+  @keyframes intro-pulse {
+    0%, 100% { box-shadow: 0 0 0 1px rgb(255 240 200 / .5) inset, 0 14px 36px -10px rgb(226 184 102 / .7), 0 0 0 0 rgb(226 184 102 / .45); }
+    50%      { box-shadow: 0 0 0 1px rgb(255 240 200 / .5) inset, 0 14px 36px -10px rgb(226 184 102 / .9), 0 0 0 14px rgb(226 184 102 / 0); }
+  }
+  @keyframes intro-sweep { 0%, 60% { transform: translateX(130%); } 100% { transform: translateX(-130%); } }
+  @keyframes intro-portal {
+    0%   { --intro-hole: 0%; }
+    100% { --intro-hole: 150%; }
+  }
+  @keyframes intro-stage-out {
+    to { opacity: 0; transform: scale(1.35); filter: blur(12px); }
+  }
+
+  .first-intro.is-playing .intro-rays { animation: intro-fade-in 2s ease 0.4s forwards, intro-rays-spin 90s linear infinite; }
+  .first-intro.is-playing .intro-glow { animation: intro-fade-in 1.6s ease 0.2s forwards; }
+  .first-intro.is-playing .seal-ring { animation: intro-draw 1.2s cubic-bezier(.6, 0, .2, 1) forwards; }
+  .first-intro.is-playing .seal-ring-inner { animation-delay: .25s; }
+  .first-intro.is-playing .seal-diamond { animation: intro-draw 1s cubic-bezier(.6, 0, .2, 1) .5s forwards; }
+  .first-intro.is-playing .seal-ticks line { animation: intro-tick .4s ease forwards; animation-delay: calc(.6s + var(--t, 0) * 1s); }
+  .first-intro.is-playing .seal-core { animation: intro-core .7s cubic-bezier(.3, 1.5, .5, 1) 1.1s forwards; }
+  .first-intro.is-playing .intro-seal { animation: intro-seal-breathe 3.2s ease-in-out 1.8s infinite; }
+  .first-intro.is-playing .intro-eyebrow { animation: intro-rise .7s cubic-bezier(.2, .8, .2, 1) .7s forwards; }
+  .first-intro.is-playing .intro-title { perspective: 600px; }
+  .first-intro.is-playing .intro-letter {
+    animation: intro-letter-in .7s cubic-bezier(.2, .8, .2, 1) forwards;
+    animation-delay: calc(.9s + var(--i) * 65ms);
+  }
+  .first-intro.is-playing .intro-line-b .intro-letter {
+    animation: intro-letter-in .7s cubic-bezier(.2, .8, .2, 1) forwards, intro-shimmer 4s ease-in-out infinite;
+    animation-delay: calc(.9s + var(--i) * 65ms), calc(2.4s + var(--i) * 90ms);
+  }
+  .first-intro.is-playing .intro-lede { animation: intro-rise .8s cubic-bezier(.2, .8, .2, 1) 1.9s forwards; }
+  .first-intro.is-playing .intro-frame:nth-child(1) { animation: intro-frame-a .9s cubic-bezier(.3, 1.3, .5, 1) 2.05s forwards, intro-float 4s ease-in-out 3s infinite; }
+  .first-intro.is-playing .intro-frame:nth-child(2) { animation: intro-frame-b .9s cubic-bezier(.3, 1.3, .5, 1) 2.15s forwards, intro-float 4s ease-in-out 3.4s infinite; }
+  .first-intro.is-playing .intro-frame:nth-child(3) { animation: intro-frame-c .9s cubic-bezier(.3, 1.3, .5, 1) 2.25s forwards, intro-float 4s ease-in-out 3.8s infinite; }
+  .first-intro.is-playing .intro-features li { animation: intro-rise .6s cubic-bezier(.2, .8, .2, 1) forwards; }
+  .first-intro.is-playing .intro-features li:nth-child(1) { animation-delay: 2.35s; }
+  .first-intro.is-playing .intro-features li:nth-child(2) { animation-delay: 2.45s; }
+  .first-intro.is-playing .intro-features li:nth-child(3) { animation-delay: 2.55s; }
+  .first-intro.is-playing .intro-enter { animation: intro-enter-in .8s cubic-bezier(.3, 1.4, .5, 1) 2.65s forwards, intro-pulse 2.4s ease-in-out 3.5s infinite; }
+  .first-intro.is-playing .intro-enter::after { animation: intro-sweep 3.2s ease-in-out 3.4s infinite; }
+  .first-intro.is-playing .intro-skip { animation: intro-fade-in .6s ease 1s forwards; }
+  .intro-enter { transition: transform 200ms cubic-bezier(.3, 1.4, .5, 1); }
+  .intro-enter:hover { transform: translateY(-2px) scale(1.04); }
+  .intro-enter:hover svg { transform: translateX(-4px); transition: transform 200ms; }
+  .intro-enter:active { transform: scale(.97); }
+
+  /* היציאה: הבמה מתקרבת ונמוגה, וחור שגדל מהמרכז חושף את הגלריה */
+  .first-intro.is-leaving {
+    pointer-events: none;
+    mask-image: radial-gradient(circle at 50% 50%, transparent var(--intro-hole), #000 calc(var(--intro-hole) + 8%));
+    -webkit-mask-image: radial-gradient(circle at 50% 50%, transparent var(--intro-hole), #000 calc(var(--intro-hole) + 8%));
+    animation: intro-portal 1.1s cubic-bezier(.7, 0, .3, 1) forwards;
+  }
+  .first-intro.is-leaving .intro-stage { animation: intro-stage-out .7s cubic-bezier(.5, 0, .8, .4) forwards; }
+  .first-intro.is-leaving .intro-skip { opacity: 0; transition: opacity .2s; }
+}
+
+@media (max-width: 520px) {
+  .intro-features li:nth-child(3) { display: none; }
+  .intro-enter { padding: 15px 28px; }
+}
+@media (max-height: 640px) {
+  .intro-frames { display: none; }
 }

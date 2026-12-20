@@ -35,6 +35,8 @@ function announce(text) {
 function syncSortSelect() {
     const select = document.getElementById('gallerySortSelect');
     if (select && select.value !== window.state.gallerySort) select.value = window.state.gallerySort;
+    const sortField = select?.closest('.view-field-sort');
+    if (sortField) sortField.dataset.sort = select.value || 'newest';
 }
 
 function renderBar() {
