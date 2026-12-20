@@ -41,6 +41,7 @@ const APP_SHELL = [
   "./gallery-random.js",
   "./first-load.js",
   "./hero-mosaic.js",
+  "./first-visit-intro.js",
   "./search-history.js",
   "./search-history-ui.js",
   "./search-suggest.js",
