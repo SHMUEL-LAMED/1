@@ -8,7 +8,7 @@
 // הסגנון ב-aurora.css (".first-intro").
 //
 // מתי לא מוצג:
-// - אחרי שנסגר פעם אחת (localStorage, INTRO_SEEN_KEY);
+// - אחרי שנסגר פעם אחת (localStorage, INTRO_SEEN_KEY) — חוץ ממנהל, שרואה אותו בכל טעינה;
 // - בכניסה מקישור ישיר (hash בכתובת: תמונה, אדם, אירוע) — המבקר בא לראות משהו מסוים;
 // - בדפדפן אוטומטי (navigator.webdriver), כדי שלא יחסום את הבדיקות.
 // ?intro=1 בכתובת מציג אותו תמיד (לתצוגה מקדימה).
@@ -16,10 +16,16 @@
 
 export const INTRO_SEEN_KEY = 'simchas_gallery_intro_seen_v2';
 
-export function shouldShowIntro({ search = '', hash = '', webdriver = false, seen = false } = {}) {
+// מנהל רואה את הפתיח בכל טעינה של הדף. ההרשאה ידועה רק אחרי ההתחברות
+// (session-auth.js), ולכן נשמרת כאן סימן לטעינה הבאה.
+export const INTRO_ADMIN_KEY = 'simchas_gallery_intro_admin';
+
+export function shouldShowIntro({ search = '', hash = '', webdriver = false, seen = false, admin = false } = {}) {
     const params = new URLSearchParams(search);
     if (params.get('intro') === '1') return true;
-    if (webdriver || seen) return false;
+    if (webdriver) return false;
+    if (admin) return true;
+    if (seen) return false;
     return !hash || hash === '#';
 }
 
@@ -28,6 +34,23 @@ function readSeen() {
         return Boolean(window.localStorage.getItem(INTRO_SEEN_KEY));
     } catch {
         return true; // אחסון חסום: לא מציגים בכל טעינה מחדש
+    }
+}
+
+function readAdmin() {
+    try {
+        return window.localStorage.getItem(INTRO_ADMIN_KEY) === '1';
+    } catch {
+        return false;
+    }
+}
+
+export function rememberIntroAdmin(isAdmin) {
+    try {
+        if (isAdmin) window.localStorage.setItem(INTRO_ADMIN_KEY, '1');
+        else window.localStorage.removeItem(INTRO_ADMIN_KEY);
+    } catch {
+        /* אחסון חסום: המנהל יראה את הפתיח כמו כל מבקר */
     }
 }
 
@@ -66,6 +89,7 @@ function buildOverlay() {
     root.innerHTML = `
         <canvas class="intro-sparks" aria-hidden="true"></canvas>
         <div class="intro-tunnel" aria-hidden="true"></div>
+        <div class="intro-captions" aria-hidden="true"><span>ההקפות</span><span>הריקודים</span><span>השמחה</span></div>
         <div class="intro-rays" aria-hidden="true"></div>
         <div class="intro-glow" aria-hidden="true"></div>
         <button type="button" class="intro-skip" data-intro-close>דלג <span aria-hidden="true">›</span></button>
@@ -205,7 +229,7 @@ const TUNNEL_TINTS = [
 
 function buildTunnel(tunnel) {
     const sources = gallerySources();
-    const count = 18;
+    const count = 26;
     for (let i = 0; i < count; i++) {
         const frameElement = document.createElement('span');
         frameElement.className = 'tunnel-frame';
@@ -216,7 +240,7 @@ function buildTunnel(tunnel) {
         frameElement.style.setProperty('--y', `${(Math.sin(angle) * radius * 0.75).toFixed(1)}vh`);
         frameElement.style.setProperty('--r', `${((Math.random() - 0.5) * 24).toFixed(1)}deg`);
         frameElement.style.setProperty('--w', `${(12 + Math.random() * 10).toFixed(1)}vmin`);
-        frameElement.style.setProperty('--d', `${(380 + i * 42 + Math.random() * 60).toFixed(0)}ms`);
+        frameElement.style.setProperty('--d', `${(1250 + i * 52 + Math.random() * 60).toFixed(0)}ms`);
         const source = sources.length ? sources[i % sources.length] : '';
         if (source) frameElement.style.backgroundImage = `url("${source.replace(/"/g, '%22')}")`;
         else frameElement.style.backgroundImage = TUNNEL_TINTS[i % TUNNEL_TINTS.length];
@@ -225,11 +249,17 @@ function buildTunnel(tunnel) {
 }
 
 // --- הצמצם, ההבזק והכותרת מניצוצות (קנבס אחד מעל הבמה) ------------------------
-const APERTURE_START = 380;
-const APERTURE_END = 1500;
-const PARTICLES_AT = 1050;
-const PARTICLES_FADE = 3250;
-const FX_END = 4100;
+// ציר הזמן (באלפיות שנייה מתחילת הפתיח). את אותם זמנים משקפים העיכובים ב-aurora.css.
+const APERTURE_START = 500;
+const APERTURE_END = 1700;
+const WARP_START = 1400;
+const WARP_END = 4200;
+const PARTICLES_AT = 3900;
+const PARTICLES_FADE = 6300;
+const HAKAFOT_START = 6100;
+const HAKAFOT_END = 8400;
+const FIREWORKS = [8400, 9100, 9600, 10200, 10800];
+const FX_END = 12500;
 
 const clamp01 = value => Math.min(1, Math.max(0, value));
 const easeInOutCubic = t => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
@@ -284,6 +314,22 @@ function sampleTitle(overlay, width, height) {
 const GOLD_SPARKS = ['#FBE7B5', '#E2B866', '#F6D58E', '#C99A48', '#FFF3D1'];
 const WHITE_SPARKS = ['#FFFFFF', '#F4F1EA', '#FFF6DC', '#E8E2D4'];
 
+// --- הקפות: שבעה כדורי אור שמקיפים את הכותרת, ואז מתפוצצים לזיקוקים ------
+const HAKAFOT_COUNT = 7;
+const FIREWORK_COLORS = ['#FBE7B5', '#E2B866', '#FFF6DC', '#8FD3E8', '#F6D58E', '#FFFFFF'];
+
+function makeBurst(x, y, size) {
+    const sparks = [];
+    const count = Math.round(46 * size);
+    const color = FIREWORK_COLORS[Math.floor(Math.random() * FIREWORK_COLORS.length)];
+    for (let i = 0; i < count; i++) {
+        const angle = (i / count) * Math.PI * 2 + Math.random() * 0.2;
+        const speed = (1.6 + Math.random() * 2.6) * size;
+        sparks.push({ x, y, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed, life: 0, color: Math.random() < 0.25 ? '#FFFFFF' : color });
+    }
+    return sparks;
+}
+
 function startFx(canvas, overlay) {
     const context = canvas.getContext('2d');
     if (!context) return () => {};
@@ -301,6 +347,130 @@ function startFx(canvas, overlay) {
     const started = performance.now();
     let particles = null;
     let frameId = 0;
+    let titleBox = null;
+    let fireworks = [];
+    let lastTick = 0;
+    const firedBursts = new Set();
+    const warpStars = Array.from({ length: 220 }, () => ({
+        angle: Math.random() * Math.PI * 2,
+        depth: Math.random(),
+        speed: 0.35 + Math.random() * 0.9
+    }));
+
+    function readTitleBox() {
+        const title = overlay.querySelector('.intro-title');
+        if (!title) return null;
+        const rect = title.getBoundingClientRect();
+        const base = overlay.getBoundingClientRect();
+        return { cx: rect.left - base.left + rect.width / 2, cy: rect.top - base.top + rect.height / 2, rx: rect.width / 2 + 40, ry: rect.height / 2 + 34 };
+    }
+
+    // מנהרת אור: כוכבים שנמתחים לפסים מהמרכז החוצה, כמו מעבר למהירות האור
+    function drawWarp(t) {
+        const k = clamp01((t - WARP_START) / (WARP_END - WARP_START));
+        const intensity = Math.sin(k * Math.PI);
+        const cx = width / 2;
+        const cy = height / 2;
+        const reach = Math.hypot(width, height) / 2;
+        context.save();
+        context.globalCompositeOperation = 'lighter';
+        context.lineCap = 'round';
+        for (const star of warpStars) {
+            star.depth += star.speed * 0.018 * (0.4 + intensity * 1.6);
+            if (star.depth > 1) {
+                star.depth -= 1;
+                star.angle = Math.random() * Math.PI * 2;
+            }
+            const r1 = Math.pow(star.depth, 2.2) * reach;
+            const r0 = Math.max(0, r1 - (12 + intensity * 120) * star.depth);
+            const cos = Math.cos(star.angle);
+            const sin = Math.sin(star.angle);
+            context.strokeStyle = `rgba(251, 231, 181, ${(0.15 + star.depth * 0.75) * intensity})`;
+            context.lineWidth = 0.6 + star.depth * 2;
+            context.beginPath();
+            context.moveTo(cx + cos * r0, cy + sin * r0);
+            context.lineTo(cx + cos * r1, cy + sin * r1);
+            context.stroke();
+        }
+        context.restore();
+    }
+
+    function orbPosition(index, t) {
+        const k = clamp01((t - HAKAFOT_START) / (HAKAFOT_END - HAKAFOT_START));
+        // מתחילים לאט, מאיצים, ומתכנסים מעט לקראת הפיצוץ
+        const turns = easeInOutCubic(k) * 1.75;
+        const angle = -Math.PI / 2 + (index / HAKAFOT_COUNT) * Math.PI * 2 + turns * Math.PI * 2;
+        const pull = 1 - 0.12 * easeInOutCubic(k);
+        return {
+            x: titleBox.cx + Math.cos(angle) * titleBox.rx * pull,
+            y: titleBox.cy + Math.sin(angle) * titleBox.ry * pull
+        };
+    }
+
+    function drawHakafot(t) {
+        if (!titleBox) titleBox = readTitleBox();
+        if (!titleBox) return;
+        const appear = clamp01((t - HAKAFOT_START) / 400);
+        context.save();
+        context.globalCompositeOperation = 'lighter';
+        for (let i = 0; i < HAKAFOT_COUNT; i++) {
+            // שובל: כמה מיקומים קודמים, דוהים
+            for (let trail = 10; trail >= 0; trail--) {
+                const { x, y } = orbPosition(i, t - trail * 22);
+                const alpha = appear * (1 - trail / 11) * (trail === 0 ? 1 : 0.45);
+                const size = trail === 0 ? 5 : 3.2 * (1 - trail / 12);
+                const glow = context.createRadialGradient(x, y, 0, x, y, size * 4);
+                glow.addColorStop(0, `rgba(255, 248, 225, ${alpha})`);
+                glow.addColorStop(0.35, `rgba(240, 200, 120, ${alpha * 0.7})`);
+                glow.addColorStop(1, 'rgba(226, 184, 102, 0)');
+                context.fillStyle = glow;
+                context.beginPath();
+                context.arc(x, y, size * 4, 0, Math.PI * 2);
+                context.fill();
+            }
+        }
+        context.restore();
+    }
+
+    function launchBursts(t) {
+        FIREWORKS.forEach((at, index) => {
+            if (t < at || firedBursts.has(at)) return;
+            firedBursts.add(at);
+            if (index === 0 && titleBox) {
+                // סוף ההקפות: כל כדור מתפוצץ במקומו
+                for (let i = 0; i < HAKAFOT_COUNT; i++) {
+                    const { x, y } = orbPosition(i, HAKAFOT_END);
+                    fireworks.push(...makeBurst(x, y, 0.8));
+                }
+                return;
+            }
+            const x = width * (0.15 + Math.random() * 0.7);
+            const y = height * (0.12 + Math.random() * 0.3);
+            fireworks.push(...makeBurst(x, y, 1 + Math.random() * 0.5));
+        });
+    }
+
+    function drawFireworks(delta) {
+        if (!fireworks.length) return;
+        const step = Math.min(delta, 50) / 16.7;
+        context.save();
+        context.globalCompositeOperation = 'lighter';
+        fireworks = fireworks.filter(spark => {
+            spark.life += delta / 1500;
+            if (spark.life >= 1) return false;
+            spark.vx *= Math.pow(0.965, step);
+            spark.vy = spark.vy * Math.pow(0.965, step) + 0.045 * step;
+            spark.x += spark.vx * step;
+            spark.y += spark.vy * step;
+            const alpha = (1 - spark.life) * (0.75 + 0.25 * Math.sin(spark.life * 40));
+            context.globalAlpha = Math.max(0, alpha);
+            context.fillStyle = spark.color;
+            const size = 2.4 * (1 - spark.life * 0.6);
+            context.fillRect(spark.x - size / 2, spark.y - size / 2, size, size);
+            return true;
+        });
+        context.restore();
+    }
 
     function buildParticles() {
         const cx = width / 2;
@@ -317,7 +487,7 @@ function startFx(canvas, overlay) {
                 ty: point.y,
                 swirl: (Math.random() - 0.5) * 2,
                 // מימין לשמאל, כמו הקריאה
-                start: PARTICLES_AT + (1 - point.x / Math.max(1, width)) * 650 + Math.random() * 260,
+                start: PARTICLES_AT + (1 - point.x / Math.max(1, width)) * 800 + Math.random() * 300,
                 size: 1 + Math.random() * 1.8,
                 color: palette[Math.floor(Math.random() * palette.length)]
             };
@@ -382,7 +552,14 @@ function startFx(canvas, overlay) {
 
     function tick(now) {
         const t = now - started;
+        const delta = lastTick ? now - lastTick : 16.7;
+        lastTick = now;
         context.clearRect(0, 0, width, height);
+
+        if (t >= WARP_START && t < WARP_END) drawWarp(t);
+        if (t >= HAKAFOT_START && t < HAKAFOT_END) drawHakafot(t);
+        launchBursts(t);
+        drawFireworks(delta);
 
         // הכותרת מניצוצות
         if (!particles && t >= PARTICLES_AT - 150) buildParticles();
@@ -391,7 +568,7 @@ function startFx(canvas, overlay) {
             context.save();
             context.globalCompositeOperation = 'lighter';
             for (const p of particles) {
-                const local = clamp01((t - p.start) / 1350);
+                const local = clamp01((t - p.start) / 1500);
                 if (local <= 0) continue;
                 const eased = easeOutExpo(local);
                 const wobble = (1 - eased) * 90 * p.swirl;
@@ -524,7 +701,7 @@ export function openFirstVisitIntro({ force = false } = {}) {
 
     // הכפתור הראשי מקבל פוקוס כשהוא מופיע (אחרי שהכותרת נחשפה).
     const enter = overlay.querySelector('[data-intro-enter]');
-    const focusTimer = window.setTimeout(() => enter.focus({ preventScroll: true }), motion ? 3900 : 50);
+    const focusTimer = window.setTimeout(() => enter.focus({ preventScroll: true }), motion ? 8900 : 50);
     window.requestAnimationFrame(() => overlay.classList.add('is-playing'));
 
     let closing = false;
@@ -579,7 +756,8 @@ export function initFirstVisitIntro() {
         search: window.location.search,
         hash: window.location.hash,
         webdriver: navigator.webdriver === true,
-        seen: readSeen()
+        seen: readSeen(),
+        admin: readAdmin()
     });
     if (!show) return;
     const force = new URLSearchParams(window.location.search).get('intro') === '1';
@@ -588,6 +766,7 @@ export function initFirstVisitIntro() {
 
 if (typeof window !== 'undefined' && typeof document !== 'undefined') {
     window.openFirstVisitIntro = () => openFirstVisitIntro({ force: true });
+    window.rememberIntroAdmin = rememberIntroAdmin;
     if (document.readyState === 'loading') {
         document.addEventListener('DOMContentLoaded', initFirstVisitIntro, { once: true });
     } else {
