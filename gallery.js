@@ -1181,14 +1181,17 @@ window.hasActiveGalleryFilters = function() {
         || Boolean(activeVideoLengthFilter()) || Boolean(activeOrientationFilter());
 };
 
-// הצלם נבחר משני מקומות: ליד המיון (#photographerSelect) ומעל רשימת התיקיות
-// (#folderPhotographerSelect). הבחירה אחת, ומסננת גם את התמונות וגם את התיקיות.
+// הצלם נבחר משני מקומות, בשני כפתורים בכל אחד: ליד המיון (#photographerButtons)
+// ומעל רשימת התיקיות (#folderPhotographerButtons). הבחירה אחת, ומסננת גם את
+// התמונות וגם את התיקיות. לחיצה על הצלם הנבחר מבטלת את הסינון.
 function syncPhotographerSelects() {
     const root = activePhotographerRoot();
-    for (const id of ['photographerSelect', 'folderPhotographerSelect']) {
-        const select = document.getElementById(id);
-        if (select && select.value !== root) select.value = root;
-    }
+    document.querySelectorAll('[data-photographer]').forEach(button => {
+        button.setAttribute('aria-pressed', String(button.dataset.photographer === root));
+    });
+    document.querySelectorAll('.photographer-toggle').forEach(group => {
+        group.toggleAttribute('data-active', Boolean(root));
+    });
 }
 
 window.setPhotographerFilter = function(root) {
@@ -1197,6 +1200,11 @@ window.setPhotographerFilter = function(root) {
     window.renderFolders();
     window.renderImages();
     autoloadForDateFilter();
+};
+
+window.togglePhotographerFilter = function(root) {
+    const next = String(root || '');
+    window.setPhotographerFilter(next && next === activePhotographerRoot() ? '' : next);
 };
 
 window.setGalleryMediaType = function(value) {

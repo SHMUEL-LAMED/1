@@ -36,7 +36,7 @@ function safeId(value) {
 }
 
 // --- סינון התיקיות לפי צלם ---
-// כל צלם הוא תיקיית שורש אחת ב-Drive (#photographerSelect ו-#folderPhotographerSelect,
+// כל צלם הוא תיקיית שורש אחת ב-Drive (#photographerButtons ו-#folderPhotographerButtons,
 // state.photographerRoot). תיקייה שייכת לצלם כשהיא נוצרה מהשורש שלו
 // (driveRootFolderId), או שהיא תיקיית השורש עצמה. ברשימת התיקיות מוצגות רק
 // תיקיות שהן או אחת מתת־התיקיות שלהן של הצלם שנבחר, והמונים סופרים רק אותן.

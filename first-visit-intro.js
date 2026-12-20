@@ -1,8 +1,10 @@
 // first-visit-intro.js — הפתיח של הביקור הראשון בגלריה.
 //
-// מסך מלא שמופיע פעם אחת לכל דפדפן: חלקיקי זהב, חותם שמצויר מעצמו, הכותרת
-// שנחשפת אות אחר אות, שלוש מסגרות שנפרשות כמו אלבום, וכפתור "כניסה לגלריה".
-// היציאה היא "פורטל": חור שגדל ממרכז המסך וחושף את הגלריה, עם פרץ קונפטי.
+// מסך מלא שמופיע פעם אחת לכל דפדפן, כסצנה קולנועית בארבע מערכות:
+// 1. "צמצם": חושך וניצוץ זהב, הבזק של מצלמה, ולהבי צמצם שנפתחים עם גל הדף;
+// 2. מנהרה: תמונות מהגלריה (או מסגרות, כשעוד לא נטענו) עפות לעבר הצופה בתלת־ממד;
+// 3. הכותרת נבנית מאלפי ניצוצות שעפים מההבזק אל צורת האותיות, והטקסט החד מחליף אותם;
+// 4. חותם, יכולות וכפתור "כניסה לגלריה". היציאה: "פורטל" מהמרכז ופרץ קונפטי.
 // הסגנון ב-aurora.css (".first-intro").
 //
 // מתי לא מוצג:
@@ -12,7 +14,7 @@
 // ?intro=1 בכתובת מציג אותו תמיד (לתצוגה מקדימה).
 // עם הפחתת תנועה: בלי חלקיקים וקונפטי, והמעברים הם דהייה קצרה בלבד.
 
-export const INTRO_SEEN_KEY = 'simchas_gallery_intro_seen_v1';
+export const INTRO_SEEN_KEY = 'simchas_gallery_intro_seen_v2';
 
 export function shouldShowIntro({ search = '', hash = '', webdriver = false, seen = false } = {}) {
     const params = new URLSearchParams(search);
@@ -54,19 +56,6 @@ function splitLetters(text, startIndex) {
     return { fragment, next: index };
 }
 
-const FRAME_ICONS = {
-    camera: '<path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3z"/><circle cx="12" cy="13" r="3.5"/>',
-    film: '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M7 3v18M17 3v18M3 7.5h4M3 12h18M3 16.5h4M17 7.5h4M17 16.5h4"/>',
-    sparkle: '<path d="M12 3l1.9 5.8L20 11l-6.1 2.2L12 19l-1.9-5.8L4 11l6.1-2.2z"/><path d="M19 3v4M17 5h4"/>'
-};
-
-function frame(icon, label) {
-    return `<figure class="intro-frame" data-icon="${icon}">
-        <span class="intro-frame-photo"><svg viewBox="0 0 24 24" aria-hidden="true">${FRAME_ICONS[icon]}</svg></span>
-        <figcaption>${label}</figcaption>
-    </figure>`;
-}
-
 function buildOverlay() {
     const root = document.createElement('div');
     root.className = 'first-intro';
@@ -76,6 +65,7 @@ function buildOverlay() {
     root.setAttribute('aria-describedby', 'firstIntroLede');
     root.innerHTML = `
         <canvas class="intro-sparks" aria-hidden="true"></canvas>
+        <div class="intro-tunnel" aria-hidden="true"></div>
         <div class="intro-rays" aria-hidden="true"></div>
         <div class="intro-glow" aria-hidden="true"></div>
         <button type="button" class="intro-skip" data-intro-close>דלג <span aria-hidden="true">›</span></button>
@@ -97,11 +87,6 @@ function buildOverlay() {
             <p class="intro-eyebrow">ברוכים הבאים לארכיון הדיגיטלי של הישיבה</p>
             <h2 id="firstIntroTitle" class="intro-title"><span class="sr-only">גלריית שמחת התורה</span><span class="intro-line intro-line-a" aria-hidden="true"></span><span class="intro-line intro-line-b" aria-hidden="true"></span></h2>
             <p id="firstIntroLede" class="intro-lede">כל הרגעים, כל השמחה — במקום אחד.</p>
-            <div class="intro-frames" aria-hidden="true">
-                ${frame('camera', 'תמונות')}
-                ${frame('sparkle', 'רגעים')}
-                ${frame('film', 'סרטונים')}
-            </div>
             <ul class="intro-features">
                 <li>מסודר לפי אירוע ותאריך עברי</li>
                 <li>חיפוש חכם ומציאת התמונות שלך</li>
@@ -111,7 +96,8 @@ function buildOverlay() {
                 <span>כניסה לגלריה</span>
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M11 18l-6-6 6-6"/></svg>
             </button>
-        </div>`;
+        </div>
+        <canvas class="intro-fx" aria-hidden="true"></canvas>`;
 
     const lineA = root.querySelector('.intro-line-a');
     const lineB = root.querySelector('.intro-line-b');
@@ -194,6 +180,269 @@ function startSparks(canvas) {
     };
 }
 
+// --- המנהרה: תמונות מהגלריה שעפות לעבר הצופה ----------------------------------
+// התמונות מהפסיפס ומהרשת, אם כבר נטענו; אחרת מסגרות בגוני זהב וים.
+function gallerySources() {
+    const seen = new Set();
+    const sources = [];
+    document.querySelectorAll('#heroMosaic img, #photosGrid img').forEach(image => {
+        const src = image.currentSrc || image.src;
+        if (src && image.complete && image.naturalWidth > 0 && !seen.has(src)) {
+            seen.add(src);
+            sources.push(src);
+        }
+    });
+    return sources;
+}
+
+const TUNNEL_TINTS = [
+    'linear-gradient(135deg, #1d4f5e, #0f2f38)',
+    'linear-gradient(135deg, #6a4a1c, #2c2010)',
+    'linear-gradient(135deg, #24405e, #111f30)',
+    'linear-gradient(135deg, #3d5a3a, #172414)',
+    'linear-gradient(135deg, #5e2f24, #24110c)'
+];
+
+function buildTunnel(tunnel) {
+    const sources = gallerySources();
+    const count = 18;
+    for (let i = 0; i < count; i++) {
+        const frameElement = document.createElement('span');
+        frameElement.className = 'tunnel-frame';
+        // מחוץ למרכז, כדי שהמסגרות יחלפו לצדדים ולא ייכנסו לצופה בפנים.
+        const angle = (i / count) * Math.PI * 2 + Math.random() * 0.4;
+        const radius = 22 + Math.random() * 26;
+        frameElement.style.setProperty('--x', `${(Math.cos(angle) * radius).toFixed(1)}vw`);
+        frameElement.style.setProperty('--y', `${(Math.sin(angle) * radius * 0.75).toFixed(1)}vh`);
+        frameElement.style.setProperty('--r', `${((Math.random() - 0.5) * 24).toFixed(1)}deg`);
+        frameElement.style.setProperty('--w', `${(12 + Math.random() * 10).toFixed(1)}vmin`);
+        frameElement.style.setProperty('--d', `${(380 + i * 42 + Math.random() * 60).toFixed(0)}ms`);
+        const source = sources.length ? sources[i % sources.length] : '';
+        if (source) frameElement.style.backgroundImage = `url("${source.replace(/"/g, '%22')}")`;
+        else frameElement.style.backgroundImage = TUNNEL_TINTS[i % TUNNEL_TINTS.length];
+        tunnel.appendChild(frameElement);
+    }
+}
+
+// --- הצמצם, ההבזק והכותרת מניצוצות (קנבס אחד מעל הבמה) ------------------------
+const APERTURE_START = 380;
+const APERTURE_END = 1500;
+const PARTICLES_AT = 1050;
+const PARTICLES_FADE = 3250;
+const FX_END = 4100;
+
+const clamp01 = value => Math.min(1, Math.max(0, value));
+const easeInOutCubic = t => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
+const easeOutExpo = t => (t >= 1 ? 1 : 1 - Math.pow(2, -10 * t));
+
+// נקודות היעד של הניצוצות: כל שורת כותרת מצוירת על קנבס נסתר באותו מקום,
+// בגופן ובגודל שלה, ונדגמת כל כמה פיקסלים.
+function sampleTitle(overlay, width, height) {
+    const lines = Array.from(overlay.querySelectorAll('.intro-line'));
+    const buffer = document.createElement('canvas');
+    buffer.width = Math.max(1, Math.round(width));
+    buffer.height = Math.max(1, Math.round(height));
+    const context = buffer.getContext('2d', { willReadFrequently: true });
+    if (!context || !lines.length) return [];
+    const overlayRect = overlay.getBoundingClientRect();
+    const points = [];
+    for (const line of lines) {
+        const rect = line.getBoundingClientRect();
+        if (!rect.width) continue;
+        const style = getComputedStyle(line);
+        const fontSize = Number.parseFloat(style.fontSize) || 64;
+        context.clearRect(0, 0, buffer.width, buffer.height);
+        context.font = `${style.fontWeight} ${fontSize}px ${style.fontFamily}`;
+        context.direction = 'rtl';
+        context.textAlign = 'center';
+        context.textBaseline = 'middle';
+        context.fillStyle = '#fff';
+        const centerX = rect.left - overlayRect.left + rect.width / 2;
+        const centerY = rect.top - overlayRect.top + rect.height / 2;
+        context.fillText(line.textContent, centerX, centerY);
+        const step = Math.max(3, Math.round(fontSize / 22));
+        const x0 = Math.max(0, Math.floor(rect.left - overlayRect.left - fontSize));
+        const y0 = Math.max(0, Math.floor(rect.top - overlayRect.top - fontSize * 0.3));
+        const w = Math.min(buffer.width - x0, Math.ceil(rect.width + fontSize * 2));
+        const h = Math.min(buffer.height - y0, Math.ceil(rect.height + fontSize * 0.6));
+        if (w <= 0 || h <= 0) continue;
+        const data = context.getImageData(x0, y0, w, h).data;
+        const gold = line.classList.contains('intro-line-b');
+        for (let y = 0; y < h; y += step) {
+            for (let x = 0; x < w; x += step) {
+                if (data[(y * w + x) * 4 + 3] > 140) points.push({ x: x0 + x, y: y0 + y, gold });
+            }
+        }
+    }
+    // תקרה, כדי שגם מסך ענק יישאר חלק.
+    const max = 2600;
+    if (points.length <= max) return points;
+    const ratio = points.length / max;
+    return Array.from({ length: max }, (_, i) => points[Math.floor(i * ratio)]);
+}
+
+const GOLD_SPARKS = ['#FBE7B5', '#E2B866', '#F6D58E', '#C99A48', '#FFF3D1'];
+const WHITE_SPARKS = ['#FFFFFF', '#F4F1EA', '#FFF6DC', '#E8E2D4'];
+
+function startFx(canvas, overlay) {
+    const context = canvas.getContext('2d');
+    if (!context) return () => {};
+    const ratio = Math.min(window.devicePixelRatio || 1, 2);
+    let width = 0;
+    let height = 0;
+    function resize() {
+        width = canvas.clientWidth;
+        height = canvas.clientHeight;
+        canvas.width = Math.round(width * ratio);
+        canvas.height = Math.round(height * ratio);
+        context.setTransform(ratio, 0, 0, ratio, 0, 0);
+    }
+    resize();
+    const started = performance.now();
+    let particles = null;
+    let frameId = 0;
+
+    function buildParticles() {
+        const cx = width / 2;
+        const cy = height / 2;
+        const reach = Math.hypot(width, height) / 2;
+        particles = sampleTitle(overlay, width, height).map(point => {
+            const angle = Math.random() * Math.PI * 2;
+            const distance = reach * (0.15 + Math.random() * 0.9);
+            const palette = point.gold ? GOLD_SPARKS : WHITE_SPARKS;
+            return {
+                sx: cx + Math.cos(angle) * distance,
+                sy: cy + Math.sin(angle) * distance,
+                tx: point.x,
+                ty: point.y,
+                swirl: (Math.random() - 0.5) * 2,
+                // מימין לשמאל, כמו הקריאה
+                start: PARTICLES_AT + (1 - point.x / Math.max(1, width)) * 650 + Math.random() * 260,
+                size: 1 + Math.random() * 1.8,
+                color: palette[Math.floor(Math.random() * palette.length)]
+            };
+        });
+    }
+
+    function drawAperture(open, t) {
+        const cx = width / 2;
+        const cy = height / 2;
+        const reach = Math.hypot(width, height) / 2 * 1.08;
+        const radius = open * reach;
+        if (radius >= reach) return;
+        const turn = (1 - open) * 1.25;
+        const vertices = Array.from({ length: 6 }, (_, i) => {
+            const angle = turn + (i * Math.PI) / 3;
+            return [cx + Math.cos(angle) * radius, cy + Math.sin(angle) * radius];
+        });
+        const shade = context.createRadialGradient(cx, cy, radius, cx, cy, reach);
+        shade.addColorStop(0, '#20252c');
+        shade.addColorStop(0.4, '#11151a');
+        shade.addColorStop(1, '#050709');
+        context.save();
+        context.beginPath();
+        context.rect(0, 0, width, height);
+        context.moveTo(vertices[0][0], vertices[0][1]);
+        for (let i = 1; i < 6; i++) context.lineTo(vertices[i][0], vertices[i][1]);
+        context.closePath();
+        context.fillStyle = shade;
+        context.fill('evenodd');
+        // קצות הלהבים: קו זהב דק מכל קודקוד, בכיוון הצלע הבאה
+        context.lineWidth = 1.4;
+        for (let i = 0; i < 6; i++) {
+            const [x1, y1] = vertices[i];
+            const [x2, y2] = vertices[(i + 1) % 6];
+            const dx = x2 - x1;
+            const dy = y2 - y1;
+            const length = Math.hypot(dx, dy) || 1;
+            const gradient = context.createLinearGradient(x1, y1, x1 + (dx / length) * reach * 2, y1 + (dy / length) * reach * 2);
+            gradient.addColorStop(0, 'rgba(240, 205, 140, .75)');
+            gradient.addColorStop(1, 'rgba(240, 205, 140, 0)');
+            context.strokeStyle = gradient;
+            context.beginPath();
+            context.moveTo(x1, y1);
+            context.lineTo(x1 + (dx / length) * reach * 2, y1 + (dy / length) * reach * 2);
+            context.stroke();
+        }
+        context.restore();
+        // הניצוץ שבמרכז, לפני שהצמצם נפתח
+        if (t < APERTURE_START + 200) {
+            const pulse = 0.6 + 0.4 * Math.sin(t / 60);
+            const size = 4 + (t / APERTURE_START) * 22 * pulse;
+            const glow = context.createRadialGradient(cx, cy, 0, cx, cy, size * 3);
+            glow.addColorStop(0, 'rgba(255, 248, 225, 1)');
+            glow.addColorStop(0.3, 'rgba(240, 200, 120, .8)');
+            glow.addColorStop(1, 'rgba(226, 184, 102, 0)');
+            context.fillStyle = glow;
+            context.beginPath();
+            context.arc(cx, cy, size * 3, 0, Math.PI * 2);
+            context.fill();
+        }
+    }
+
+    function tick(now) {
+        const t = now - started;
+        context.clearRect(0, 0, width, height);
+
+        // הכותרת מניצוצות
+        if (!particles && t >= PARTICLES_AT - 150) buildParticles();
+        if (particles && t < PARTICLES_FADE + 700) {
+            const fade = t > PARTICLES_FADE ? 1 - (t - PARTICLES_FADE) / 700 : 1;
+            context.save();
+            context.globalCompositeOperation = 'lighter';
+            for (const p of particles) {
+                const local = clamp01((t - p.start) / 1350);
+                if (local <= 0) continue;
+                const eased = easeOutExpo(local);
+                const wobble = (1 - eased) * 90 * p.swirl;
+                const x = p.sx + (p.tx - p.sx) * eased + Math.sin(local * 6 + p.swirl) * wobble;
+                const y = p.sy + (p.ty - p.sy) * eased + Math.cos(local * 6) * wobble * 0.5;
+                const twinkle = local >= 1 ? 0.7 + 0.3 * Math.sin(t / 90 + p.tx) : 1;
+                context.globalAlpha = Math.max(0, fade * twinkle * Math.min(1, local * 3));
+                context.fillStyle = p.color;
+                const size = p.size * (local < 1 ? 1.4 - local * 0.4 : 1);
+                context.fillRect(x - size / 2, y - size / 2, size, size);
+            }
+            context.restore();
+        }
+
+        // ההבזק של המצלמה
+        if (t >= APERTURE_START - 40 && t < APERTURE_START + 520) {
+            const k = (t - APERTURE_START + 40) / 560;
+            context.fillStyle = `rgba(255, 250, 235, ${Math.max(0, 0.95 * (1 - k) * (1 - k))})`;
+            context.fillRect(0, 0, width, height);
+        }
+
+        // גל ההדף
+        if (t >= APERTURE_START && t < APERTURE_START + 1100) {
+            const k = (t - APERTURE_START) / 1100;
+            const reach = Math.hypot(width, height) / 2;
+            context.save();
+            context.strokeStyle = `rgba(240, 205, 140, ${0.7 * (1 - k)})`;
+            context.lineWidth = 2 + 10 * (1 - k);
+            context.beginPath();
+            context.arc(width / 2, height / 2, easeOutExpo(k) * reach, 0, Math.PI * 2);
+            context.stroke();
+            context.restore();
+        }
+
+        // הצמצם
+        if (t < APERTURE_END) {
+            const open = t < APERTURE_START ? 0 : easeInOutCubic(clamp01((t - APERTURE_START) / (APERTURE_END - APERTURE_START)));
+            drawAperture(open, t);
+        }
+
+        if (t < FX_END) frameId = window.requestAnimationFrame(tick);
+        else context.clearRect(0, 0, width, height);
+    }
+    frameId = window.requestAnimationFrame(tick);
+    window.addEventListener('resize', resize);
+    return () => {
+        window.cancelAnimationFrame(frameId);
+        window.removeEventListener('resize', resize);
+    };
+}
+
 // --- קונפטי ביציאה ------------------------------------------------------------
 function burstConfetti(originX, originY) {
     const canvas = document.createElement('canvas');
@@ -267,10 +516,15 @@ export function openFirstVisitIntro({ force = false } = {}) {
     document.body.appendChild(overlay);
     document.documentElement.classList.add('intro-open');
     const stopSparks = motion ? startSparks(overlay.querySelector('.intro-sparks')) : () => {};
+    let stopFx = () => {};
+    if (motion) {
+        buildTunnel(overlay.querySelector('.intro-tunnel'));
+        stopFx = startFx(overlay.querySelector('.intro-fx'), overlay);
+    }
 
     // הכפתור הראשי מקבל פוקוס כשהוא מופיע (אחרי שהכותרת נחשפה).
     const enter = overlay.querySelector('[data-intro-enter]');
-    const focusTimer = window.setTimeout(() => enter.focus({ preventScroll: true }), motion ? 2600 : 50);
+    const focusTimer = window.setTimeout(() => enter.focus({ preventScroll: true }), motion ? 3900 : 50);
     window.requestAnimationFrame(() => overlay.classList.add('is-playing'));
 
     let closing = false;
@@ -288,6 +542,7 @@ export function openFirstVisitIntro({ force = false } = {}) {
         overlay.classList.add('is-leaving');
         const finish = () => {
             stopSparks();
+            stopFx();
             overlay.remove();
             document.documentElement.classList.remove('intro-open');
             if (previousFocus instanceof HTMLElement && previousFocus.isConnected && previousFocus !== document.body) {
