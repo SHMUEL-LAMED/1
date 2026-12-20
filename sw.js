@@ -1,6 +1,6 @@
 // מעטפת האפליקציה והסמל נשמרים לעבודה מהירה וגם במצב לא מקוון.
 // שם המטמון נושא מספר גרסה; העלאת המספר מפילה את הגרסאות הישנות ב-activate.
-const CACHE_VERSION = "v90";
+const CACHE_VERSION = "v91";
 const CACHE_NAME = `simchat-gallery-shell-${CACHE_VERSION}`;
 const CACHE_PREFIX = "simchat-gallery-shell-";
 
@@ -305,6 +305,13 @@ self.addEventListener("activate", event => {
       ))
       .then(() => self.clients.claim())
   );
+});
+
+// דף שנטען בלי שליטה של ה-Service Worker (רענון "קשה", Ctrl+F5 או Shift+רענון)
+// מבקש ממנו לקחת שליטה מיד: אחרת התמונות שלו יורדות בדרך הרגילה, ונטפרי חוסם
+// אותן עד הרענון הבא (app.js, reloadBrokenImagesWhenMediaWorkerControls).
+self.addEventListener("message", event => {
+  if (event.data === "claim-clients") event.waitUntil(self.clients.claim());
 });
 
 // stale-while-revalidate: מגיש מיד מהמטמון ומרענן ברקע לפעם הבאה.
