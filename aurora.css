@@ -952,3 +952,11 @@ body .view-panel .view-field-sort select.toolbar-select { padding-inline-start: 
   .filter-count:not([hidden]) { animation: badge-pop 360ms cubic-bezier(.3, 1.5, .5, 1); }
   .gallery-toolbar .gallery-search:focus-within { animation: search-glow 2.2s ease-in-out infinite; }
 }
+
+/* חלונית הסינון במסך רחב: הסרגל החדש גבוה יותר (כ-290px עם לוח "תצוגה"),
+   ולכן התחתית שלה — וכפתור "סיום" — נשארות בתוך המסך רק עם תקרה נמוכה יותר. */
+@media (min-width: 768px) {
+  .gallery-toolbar .filter-panel {
+    max-block-size: max(220px, min(78vh, calc(100dvh - var(--header-h) - 340px)));
+  }
+}
