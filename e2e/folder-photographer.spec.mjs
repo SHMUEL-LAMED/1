@@ -1,6 +1,9 @@
-// סינון רשימת התיקיות לפי צלם: הבורר שמעל התיקיות (#folderPhotographerSelect)
-// ואותה בחירה ליד המיון (#photographerSelect) — שניהם מסננים גם תיקיות וגם תמונות.
+// סינון רשימת התיקיות לפי צלם: שני הכפתורים שמעל התיקיות (#folderPhotographerButtons)
+// ואותה בחירה ליד המיון (#photographerButtons) — שניהם מסננים גם תיקיות וגם תמונות.
+// לחיצה נוספת על הצלם הנבחר מחזירה לכל הצלמים.
 import { test, expect, seedSession, imageRecord, DEFAULT_FOLDERS } from './fixtures.mjs';
+
+const photographer = (page, group, root) => page.locator(`#${group} [data-photographer="${root}"]`);
 
 const HANANYA = '1Hb8mCpdnKcax8T6Xulq8PLXzlGcJaBhF';
 const RAFI = '1FHADdrxL3VXXbJClBAj3JvmLx1f8pbHI';
@@ -30,8 +33,9 @@ test('בחירת צלם מעל התיקיות מציגה רק את התיקיו�
     await expect(cards).toHaveCount(5);
     await expect(folderList.locator('.collection-card[data-folder-id="3"]')).toHaveCount(0);
 
-    await page.locator('#folderPhotographerSelect').selectOption(RAFI);
-    await expect(page.locator('#photographerSelect')).toHaveValue(RAFI);
+    await photographer(page, 'folderPhotographerButtons', RAFI).click();
+    await expect(photographer(page, 'photographerButtons', RAFI)).toHaveAttribute('aria-pressed', 'true');
+    await expect(photographer(page, 'photographerButtons', HANANYA)).toHaveAttribute('aria-pressed', 'false');
     // "כל הארכיון", "בר מצווה של רפי" ו"תשפ״ו" (בזכות תת־התיקייה שלו).
     await expect(cards).toHaveCount(3);
     await expect(folderList.locator('.collection-card[data-folder-id="drivefolder_rafi_bar"]')).toBeVisible();
@@ -40,14 +44,17 @@ test('בחירת צלם מעל התיקיות מציגה רק את התיקיו�
     await expect(folderList.locator('.collection-card[data-folder-id="all"] .collection-card-count strong')).toHaveText('2');
     await expect(page.locator('#photosGrid .gallery-card')).toHaveCount(2);
 
-    // הבורר שליד המיון משנה גם את רשימת התיקיות.
-    await page.locator('#photographerSelect').selectOption(HANANYA);
-    await expect(page.locator('#folderPhotographerSelect')).toHaveValue(HANANYA);
+    // הכפתורים שליד המיון משנים גם את רשימת התיקיות.
+    await photographer(page, 'photographerButtons', HANANYA).click();
+    await expect(photographer(page, 'folderPhotographerButtons', HANANYA)).toHaveAttribute('aria-pressed', 'true');
+    await expect(photographer(page, 'folderPhotographerButtons', RAFI)).toHaveAttribute('aria-pressed', 'false');
     await expect(cards).toHaveCount(2);
     await expect(folderList.locator('.collection-card[data-folder-id="drivefolder_hananya_wedding"]')).toBeVisible();
     await expect(page.locator('#photosGrid .gallery-card .gallery-title')).toHaveText(['חופה']);
 
-    await page.locator('#folderPhotographerSelect').selectOption('');
+    // לחיצה נוספת על הצלם הנבחר: כל הצלמים.
+    await photographer(page, 'folderPhotographerButtons', HANANYA).click();
+    await expect(page.locator('[data-photographer][aria-pressed="true"]')).toHaveCount(0);
     await expect(cards).toHaveCount(5);
     await expect(page.locator('#photosGrid .gallery-card')).toHaveCount(4);
 });

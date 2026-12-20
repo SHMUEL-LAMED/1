@@ -205,17 +205,16 @@
                         <div class="collections-stat"><strong id="folderMediaCount">0</strong><span>פריטים</span></div>
                     </div>
                 </header>
-                <!-- סינון התיקיות לפי צלם: אותה בחירה כמו #photographerSelect שליד המיון
+                <!-- סינון התיקיות לפי צלם: אותה בחירה כמו #photographerButtons שליד המיון
                      (gallery.js, setPhotographerFilter), ולכן מסננת גם את התמונות. -->
-                <label class="folder-photographer">
+                <div class="folder-photographer">
                     <i data-lucide="camera" aria-hidden="true"></i>
-                    <span class="folder-photographer-label">צלם</span>
-                    <select id="folderPhotographerSelect" class="toolbar-select" aria-label="סינון התיקיות לפי צלם" onchange="setPhotographerFilter(this.value)">
-                        <option value="">כל הצלמים</option>
-                        <option value="1Hb8mCpdnKcax8T6Xulq8PLXzlGcJaBhF">חנניה</option>
-                        <option value="1FHADdrxL3VXXbJClBAj3JvmLx1f8pbHI">רפי שמואלי</option>
-                    </select>
-                </label>
+                    <span class="folder-photographer-label" aria-hidden="true">צלם</span>
+                    <div id="folderPhotographerButtons" class="photographer-toggle" role="group" aria-label="סינון התיקיות לפי צלם" title="לחיצה נוספת על הצלם הנבחר מציגה את כל הצלמים">
+                        <button type="button" data-photographer="1Hb8mCpdnKcax8T6Xulq8PLXzlGcJaBhF" aria-pressed="false" onclick="togglePhotographerFilter(this.dataset.photographer)"><span class="photographer-initial" aria-hidden="true">ח</span><span>חנניה</span></button>
+                        <button type="button" data-photographer="1FHADdrxL3VXXbJClBAj3JvmLx1f8pbHI" aria-pressed="false" onclick="togglePhotographerFilter(this.dataset.photographer)"><span class="photographer-initial" aria-hidden="true">ר</span><span>רפי שמואלי</span></button>
+                    </div>
+                </div>
                 <label class="event-finder"><i data-lucide="search" aria-hidden="true"></i><input id="eventFinder" type="search" aria-label="חיפוש אירוע או תיקייה" placeholder="חפש אירוע או תיקייה" autocomplete="off"></label>
                 <div id="eventMatches" hidden></div>
                 <nav id="folderList" class="collections-grid" aria-label="בחירת תיקייה"></nav>
@@ -371,17 +370,17 @@
                     </button>
                 </div>
 
-                <!-- "תצוגה": לוח אחד עם ארבעה שדות מתויגים — צלם, מיון, גודל ופריסה.
+                <!-- "תצוגה": לוח אחד עם ארבעה שדות מתויגים — צלם (שני כפתורים; לחיצה נוספת
+                     על הנבחר מחזירה לכל הצלמים), מיון, גודל ופריסה.
                      הסמל של שדה המיון מתחלף לפי המיון הנבחר (data-sort, gallery.js,
                      syncRandomSortControls). המתגים נשמרים לכל צופה (app.js, gallery-layout.js). -->
                 <div class="toolbar-view view-panel" role="group" aria-label="תצוגה">
                     <div class="view-field view-field-photographer">
                         <span class="view-field-label" aria-hidden="true"><i data-lucide="camera" class="w-3.5 h-3.5"></i>צלם</span>
-                        <select id="photographerSelect" class="toolbar-select" aria-label="סינון לפי צלם" onchange="setPhotographerFilter(this.value)">
-                            <option value="">כל הצלמים</option>
-                            <option value="1Hb8mCpdnKcax8T6Xulq8PLXzlGcJaBhF">חנניה</option>
-                            <option value="1FHADdrxL3VXXbJClBAj3JvmLx1f8pbHI">רפי שמואלי</option>
-                        </select>
+                        <div id="photographerButtons" class="photographer-toggle" role="group" aria-label="סינון לפי צלם" title="לחיצה נוספת על הצלם הנבחר מציגה את כל הצלמים">
+                            <button type="button" data-photographer="1Hb8mCpdnKcax8T6Xulq8PLXzlGcJaBhF" aria-pressed="false" onclick="togglePhotographerFilter(this.dataset.photographer)"><span class="photographer-initial" aria-hidden="true">ח</span><span>חנניה</span></button>
+                            <button type="button" data-photographer="1FHADdrxL3VXXbJClBAj3JvmLx1f8pbHI" aria-pressed="false" onclick="togglePhotographerFilter(this.dataset.photographer)"><span class="photographer-initial" aria-hidden="true">ר</span><span>רפי שמואלי</span></button>
+                        </div>
                     </div>
                     <div class="view-field view-field-sort" data-sort="newest">
                         <span class="view-field-label" aria-hidden="true"><i data-lucide="arrow-down-wide-narrow" class="w-3.5 h-3.5"></i>מיון</span>
