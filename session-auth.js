@@ -370,6 +370,7 @@ async function initFirebase() {
                 const isInitialAdmin = isGoogleUser && await isInitialSuperAdmin(user);
                 window.state.isInitialSuperAdminAccount = isInitialAdmin;
                 window.state.isAdminLoggedIn = isInitialAdmin;
+                if (isInitialAdmin) window.rememberIntroAdmin?.(true);
                 window.state.isSuperAdmin = isInitialAdmin;
                 window.state.isLocked = !isInitialAdmin;
                 window.state.userProfile = isInitialAdmin ? {
@@ -423,6 +424,7 @@ async function initFirebase() {
                 window.state.isGoogleUser = false;
                 window.state.isInitialSuperAdminAccount = false;
                 window.state.isAdminLoggedIn = false;
+                window.rememberIntroAdmin?.(false);
                 window.state.isSuperAdmin = false;
                 window.state.isLocked = true;
                 window.state.userProfile = null;
@@ -623,6 +625,8 @@ function setupFirestoreListeners(user) {
             window.state.userRole = role;
             window.state.isSuperAdmin = approved && role === 'super_admin';
             window.state.isAdminLoggedIn = approved && (role === 'admin' || role === 'super_admin');
+            // מנהל רואה את הפתיח בכל טעינה של הדף (first-visit-intro.js)
+            window.rememberIntroAdmin?.(window.state.isAdminLoggedIn);
             window.state.isLocked = !window.state.isAdminLoggedIn;
 
             if (approved) startGalleryListeners();
