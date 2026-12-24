@@ -48,7 +48,7 @@ window.CLOUD_BACKGROUND_JOBS = true;
 // גרסת האתר, כפי שהיא מצורפת לכל דיווח שגיאה. אין לקוד גישה ל-git, ולכן
 // הערך חייב להיות זהה ל-CACHE_VERSION שב-sw.js ולעלות יחד איתו בכל פריסה;
 // error-monitor.test.mjs נועל את ההתאמה בין השניים.
-const SITE_VERSION = 'v90';
+const SITE_VERSION = 'v91';
 window.SITE_VERSION = SITE_VERSION;
 
 // מודולים שנקודות הכניסה שלהם נמצאות כולן מאחורי פעולה מפורשת של המשתמש
@@ -256,12 +256,29 @@ function isVideoRecord(record) {
 // לחסום אותן. תמונה שנכשלה כך מקדימה את רישום ה-Service Worker (בלי לחכות
 // לשקט בדף), והטיפול הרגיל בשגיאה ממשיך מיד. כשה-Service Worker מתחיל לשלוט,
 // כל תמונה בדף שלא נטענה מבקשת את עצמה שוב, והפעם דרכו.
+// כך גם אחרי רענון "קשה" (Ctrl+F5), שבו הדפדפן טוען את הדף בלי ה-Service Worker
+// אף שהוא כבר מותקן: הדף מבקש ממנו לקחת שליטה מיד. תמונה שכבר הוחלפה בממלא
+// מקום אינה יכולה לבקש את עצמה שוב, ולכן אז הדף נטען מחדש פעם אחת.
 let mediaWorkerWatch = false;
+const MEDIA_WORKER_RELOAD_KEY = 'simchas_media_worker_reload';
 function reloadBrokenImagesWhenMediaWorkerControls() {
     const container = navigator.serviceWorker;
     if (mediaWorkerWatch || !container || container.controller) return;
     mediaWorkerWatch = true;
     container.addEventListener('controllerchange', () => {
+        if (document.querySelector('.image-fallback')) {
+            let reloaded = false;
+            try {
+                reloaded = window.sessionStorage.getItem(MEDIA_WORKER_RELOAD_KEY) === '1';
+                if (!reloaded) window.sessionStorage.setItem(MEDIA_WORKER_RELOAD_KEY, '1');
+            } catch {
+                reloaded = true; // בלי אחסון אין דרך לדעת שכבר נטען מחדש: לא מסתכנים בלולאה
+            }
+            if (!reloaded) {
+                window.location.reload();
+                return;
+            }
+        }
         document.querySelectorAll('img').forEach(image => {
             if (!image.complete || image.naturalWidth) return;
             if (image.parentElement?.tagName === 'PICTURE') {
@@ -273,7 +290,21 @@ function reloadBrokenImagesWhenMediaWorkerControls() {
             if (src) image.setAttribute('src', src);
         });
     }, { once: true });
-    container.register('./sw.js').catch(() => {});
+    container.register('./sw.js')
+        .then(() => container.ready)
+        .then(registration => registration.active?.postMessage('claim-clients'))
+        .catch(() => {});
+}
+
+// רענון "קשה": ה-Service Worker כבר מותקן אבל אינו שולט בדף. לוקחים שליטה מיד,
+// לפני שהתמונות הראשונות נחסמות, ולא רק אחרי שאחת מהן נכשלת.
+if (typeof navigator !== 'undefined' && navigator.serviceWorker && !navigator.serviceWorker.controller) {
+    navigator.serviceWorker.getRegistration?.().then(registration => {
+        if (registration?.active) reloadBrokenImagesWhenMediaWorkerControls();
+    }).catch(() => {});
+} else {
+    // הדף בשליטה: הניסיון הבא לרענון חד־פעמי מותר שוב.
+    try { window.sessionStorage?.removeItem(MEDIA_WORKER_RELOAD_KEY); } catch { /* אחסון חסום */ }
 }
 
 function handleImageError(imgElement) {
