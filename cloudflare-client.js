@@ -331,7 +331,40 @@ function documentId(reference) {
   return reference.segments.at(-1);
 }
 
+// --- קריאות מוקדמות ---
+// primeReads(run) מריץ קריאות GET לפני שהגלריה צריכה אותן, והקריאה הראשונה
+// לאותה כתובת מצטרפת לבקשה שכבר בדרך במקום לשלוח חדשה. כל תשובה משמשת פעם
+// אחת, לאותו משתמש ולזמן קצר; בקשה מוקדמת שנכשלה פשוט נשלחת שוב כרגיל.
+const PRIMED_READ_MAX_AGE_MS = 10 * 1000;
+const primedReads = new Map();
+let priming = false;
+
+// run חייבת לקרוא לפונקציות הקריאה באופן סינכרוני; מה שיוצא אחרי await אינו מוקדם.
+export function primeReads(run) {
+  priming = true;
+  try { return run(); } finally { priming = false; }
+}
+
 async function apiRequest(path, options = {}) {
+  const isRead = String(options.method || "GET").toUpperCase() === "GET";
+  if (isRead && priming) {
+    bootstrapAuth();
+    const promise = sendApiRequest(path, options);
+    promise.catch(() => {});
+    primedReads.set(path, { promise, uid: authState.currentUser?.uid, at: Date.now() });
+    return promise;
+  }
+  const primed = isRead ? primedReads.get(path) : null;
+  if (primed) {
+    primedReads.delete(path);
+    if (primed.uid === authState.currentUser?.uid && Date.now() - primed.at < PRIMED_READ_MAX_AGE_MS) {
+      try { return await primed.promise; } catch { /* נשלחת בקשה רגילה */ }
+    }
+  }
+  return sendApiRequest(path, options);
+}
+
+async function sendApiRequest(path, options = {}) {
   bootstrapAuth();
   const user = authState.currentUser;
   if (!user) {

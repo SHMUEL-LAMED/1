@@ -22,8 +22,9 @@
 //                                  למסך גדול שבודק פעם בדקה אם נוספו פריטים
 //   getAllLoadedImages()        — כל מה שנטען בביקור, מכל התיקיות
 //   loadAllFolderImages(id)     — תיקייה שלמה (עד תקרה), לאלבום להדפסה
-import { collection, query, where, orderBy, limit, getDocsPage, getDocsByIds, getCounts } from './cloudflare-client.js';
+import { collection, query, where, orderBy, limit, getDocs, getDocsPage, getDocsByIds, getCounts, primeReads } from './cloudflare-client.js';
 import { onSnapshot, reportFirestoreError } from './session-auth.js';
+import { readRememberedAccount } from './returning-account.js';
 
 // גודל עמוד של תיקייה. גדול מהמנה שהגלריה מציירת (48), כדי שגלילה ראשונה
 // לא תחכה לרשת, וקטן מספיק שתשובה אחת תישאר קלה.
@@ -243,8 +244,27 @@ function notifyFollowedFolders(newItems) {
     window.showNotification?.(`נוספו ${relevant.length} פריטים חדשים${folderNames.length ? ` ב־${folderNames.join(', ')}` : ''}.`, true);
 }
 
+function fetchLatestPage() {
+    return getDocsPage(query(imagesCollection(), orderBy('createdAt', 'desc'), limit(LATEST_LIMIT)), { pageSize: LATEST_LIMIT });
+}
+
+// מבקר חוזר שחשבונו אושר בכניסה הקודמת: הבקשות הראשונות של הגלריה יוצאות יחד
+// עם בקשת הפרופיל במקום לחכות לה. דבר אינו מוצג לפני שהפרופיל אישר את הצפייה,
+// והשרת בודק את ההרשאה בכל בקשה; מי שהרשאתו נשללה מקבל סירוב שקט.
+function primeGalleryFeed(user) {
+    let account = null;
+    try { account = readRememberedAccount(window.localStorage); } catch { /* אחסון חסום */ }
+    if (!account || account.reason || account.email !== String(user?.email || '').trim().toLowerCase()) return;
+    primeReads(() => Promise.allSettled([
+        getDocs(collection(window.db, 'artifacts', window.appId, 'public', 'data', 'folders')),
+        fetchFolderPage(activeFolderId()),
+        fetchLatestPage(),
+        getCounts(imagesCollection(), 'folderId')
+    ]));
+}
+
 async function refreshLatestImages() {
-    const page = await getDocsPage(query(imagesCollection(), orderBy('createdAt', 'desc'), limit(LATEST_LIMIT)), { pageSize: LATEST_LIMIT });
+    const page = await fetchLatestPage();
     const latest = page.docs.map(item => item.data());
     const latestIds = new Set(latest.map(item => safeId(item.id)));
     if (knownLatestIds) {
@@ -409,6 +429,7 @@ window.loadFolderImages = loadFolderImages;
 window.loadMoreImages = loadMoreImages;
 window.loadAllImagesForSearch = loadAllImagesForSearch;
 window.startGalleryFeed = startGalleryFeed;
+window.primeGalleryFeed = primeGalleryFeed;
 window.resetGalleryFeed = resetGalleryFeed;
 window.refreshGalleryFeed = refreshGalleryFeed;
 window.refreshActiveGalleryFolder = () => (feedStopped ? Promise.resolve() : refreshActiveFolder());

@@ -397,6 +397,7 @@ async function initFirebase() {
                         window.showNotification(`לא ניתן היה לשלוח את בקשת ההצטרפות (${errorCode}).`, false);
                     });
                 }
+                if (isGoogleUser) window.primeGalleryFeed?.(user);
                 setupFirestoreListeners(user);
             } else {
                 

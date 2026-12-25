@@ -125,13 +125,13 @@ test("Worker: בלי b64 ההגשה הרגילה לא השתנתה", async () =>
 // ---------------------------------------------------------------------------
 // sw.js בתוך vm, עם fetch שמדמה את ה-Worker.
 // ---------------------------------------------------------------------------
-function loadServiceWorker(serverFetch) {
+function loadServiceWorker(serverFetch, caches = { open: async () => ({ match: async () => undefined, put: async () => {} }), match: async () => undefined, keys: async () => [] }) {
   const listeners = {};
   const requests = [];
   const context = {
     self: { location: { origin: ORIGIN }, addEventListener: (type, handler) => { listeners[type] = handler; } },
     fetch: async (input, init) => { const href = typeof input === "string" ? input : input.url; requests.push({ href, init }); return serverFetch(href, init, input); },
-    caches: { open: async () => ({ match: async () => undefined, put: async () => {} }), match: async () => undefined, keys: async () => [] },
+    caches,
     URL, Request, Response, Headers, Blob, AbortController, Uint8Array, Promise, setTimeout, clearTimeout, atob, btoa, console
   };
   context.self.addEventListener = (type, handler) => { listeners[type] = handler; };
@@ -212,4 +212,32 @@ test("Service Worker: כותרת ההתחברות עוברת לחלקים, ונ�
   assert.equal(dispatch(listeners, new Request(`${API}/media/probe/x`)), null);
   assert.equal(dispatch(listeners, new Request(`${API}/data/images`)), null);
   assert.equal(dispatch(listeners, new Request("https://example.com/media/approved/x.jpg")), null);
+});
+
+// ---------------------------------------------------------------------------
+// קבצים מגובבים של הבנייה מול קובצי המקור.
+// ---------------------------------------------------------------------------
+function memoryCaches() {
+  const stores = new Map();
+  const hrefOf = input => (typeof input === "string" ? input : input.url);
+  const open = async name => {
+    if (!stores.has(name)) stores.set(name, new Map());
+    const entries = stores.get(name);
+    return {
+      match: async input => entries.get(hrefOf(input))?.clone(),
+      put: async (input, response) => { entries.set(hrefOf(input), response); }
+    };
+  };
+  return { open, match: async (input, options) => (await open(options?.cacheName || "")).match(input) };
+}
+
+test("Service Worker: קובץ מגובב של הבנייה מהמטמון בלי רשת; קובץ מקור תמיד מאומת", async () => {
+  const { listeners, requests } = loadServiceWorker(async () => new Response("code", { headers: { "Content-Type": "text/javascript" } }), memoryCaches());
+  for (const [path, expected] of [["/1/assets/app-Csg0vUuX.js", 1], ["/1/gallery.js", 2]]) {
+    requests.length = 0;
+    await dispatch(listeners, new Request(`${ORIGIN}${path}`));
+    await new Promise(resolve => setImmediate(resolve));
+    await dispatch(listeners, new Request(`${ORIGIN}${path}`));
+    assert.equal(requests.length, expected, path);
+  }
 });

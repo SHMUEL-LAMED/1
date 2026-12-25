@@ -93,6 +93,11 @@ test("index.html מתחבר מראש ל-Worker של הייצור בשני המא
     const toProduction = links.filter(link => link.includes(`href="${PRODUCTION_API_BASE_URL}"`));
     assert.equal(toProduction.length, 2);
     assert.equal(toProduction.filter(link => /\bcrossorigin\b/.test(link)).length, 1);
+    // הגשר שממנו ה-Service Worker מוריד תמונות (fetch ב-CORS בלי עוגיות).
+    const bridge = new URL(/MEDIA_TEXT_BRIDGE = "([^"]+)"/.exec(readFileSync(new URL("./sw.js", import.meta.url), "utf8"))[1]).origin;
+    const toBridge = links.filter(link => link.includes(`href="${bridge}"`));
+    assert.equal(toBridge.length, 1);
+    assert.match(toBridge[0], /\bcrossorigin\b/);
     // ה-preconnect של הייצור קודם לסקריפט של האתר, אחרת אין בו טעם.
     assert.ok(html.indexOf(PRODUCTION_API_BASE_URL) < html.indexOf('src="./app.js"'));
 });

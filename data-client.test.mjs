@@ -200,3 +200,38 @@ test("getDocsByIds שולח את המזהים בקבוצות של 100", async ()
   assert.equal(requested[1].searchParams.get("ids").split(",").length, 50);
   assert.equal(requested[0].searchParams.get("limit"), "100");
 });
+
+test("קריאה מוקדמת: הקריאה הראשונה מצטרפת לבקשה שבדרך, והשנייה יוצאת מחדש", async () => {
+  const calls = [];
+  const client = await loadClient(async url => {
+    calls.push(String(url));
+    return jsonResponse({ documents: [{ id: "f1", data: { id: "f1" } }], hasMore: false });
+  });
+  const folders = () => client.getDocs(client.collection({}, "folders"));
+  client.primeReads(() => folders());
+  const first = await folders();
+  assert.deepEqual(first.docs.map(item => item.id), ["f1"]);
+  assert.equal(calls.length, 1);
+  await folders();
+  assert.equal(calls.length, 2, "תשובה מוקדמת משמשת פעם אחת בלבד");
+});
+
+test("קריאה מוקדמת שנכשלה נשלחת שוב, ואינה זולגת למשתמש אחר", async () => {
+  let fail = true;
+  let calls = 0;
+  const client = await loadClient(async () => {
+    calls += 1;
+    if (fail) return new Response("{}", { status: 403 });
+    return jsonResponse({ documents: [], hasMore: false });
+  });
+  const folders = () => client.getDocs(client.collection({}, "folders"));
+  client.primeReads(() => folders().catch(() => {}));
+  await new Promise(resolve => setTimeout(resolve, 10));
+  fail = false;
+  assert.equal((await folders()).size, 0);
+  assert.equal(calls, 2);
+
+  client.primeReads(() => folders());
+  await client.signOut();
+  await assert.rejects(folders(), error => error.code === "unauthenticated");
+});

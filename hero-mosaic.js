@@ -9,6 +9,22 @@ export const HERO_MOSAIC_LIMIT = 5;
 // הזמן בין החלפה להחלפה. ארוך מספיק כדי שאפשר יהיה להתבונן בתמונה.
 export const HERO_SWAP_INTERVAL_MS = 5000;
 
+// הפסיפס של הכניסה הבאה: תמונות אקראיות אינן במטמון, ולכן הפסיפס היה יורד
+// מחדש בכל כניסה. אחרי שהדף נרגע נבחרות חמש תמונות לכניסה הבאה ויורדות ברקע,
+// והמזהים שלהן נשמרים כאן; בכניסה הבאה הן מוצגות מיד, ואז מוכנה חמישייה חדשה.
+export const HERO_NEXT_STORAGE_KEY = 'simchas_hero_next';
+export const HERO_PREPARE_DELAY_MS = 3000;
+
+// המזהים ששמורים לכניסה הזו; ערך חסר או פגום הוא רשימה ריקה.
+export function parsePreparedHeroIds(text, limit = HERO_MOSAIC_LIMIT) {
+    try {
+        const ids = JSON.parse(text || '[]');
+        return Array.isArray(ids) ? ids.filter(id => typeof id === 'string' && id).slice(0, limit) : [];
+    } catch {
+        return [];
+    }
+}
+
 const keyOf = item => String(item?.id ?? '');
 
 // מאחד כמה רשימות לרשימה אחת בלי כפילויות לפי המזהה; פריט בלי מזהה נזרק.

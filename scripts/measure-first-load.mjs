@@ -13,7 +13,7 @@
 // למדוד את מה שקורה בשכבת החיבור — preconnect ועדיפויות של HTTP/2.
 //
 // מודל הרשת (זהה בכל ריצה, כדי שההשוואה בין גרסאות תהיה הוגנת):
-//   - CDP מוסיף לכל בקשה זמן הלוך־חזור (--rtt).
+//   - השרתים המקומיים מוסיפים לכל בקשה זמן הלוך־חזור (--rtt).
 //   - חיבור חדש ל-Worker מושהה ב-3 זמני הלוך־חזור (DNS, TCP ו-TLS) בשרת ביניים.
 //   - רוחב הפס (--down) משותף לאתר ול-Worker. ב---network=priority (ברירת
 //     המחדל) הקישור שולח קודם את הזרם בעדיפות הגבוהה ביותר, לפי עדיפויות
@@ -28,7 +28,8 @@
 //
 // שימוש (אחרי npm run build):
 //   node scripts/measure-first-load.mjs [--root=dist] [--runs=7] [--viewport=desktop|phone]
-//        [--network=priority|fair] [--rtt=150] [--down=1600] [--cpu=4] [--images=60] [--image-kb=40] [--json]
+//        [--network=priority|fair] [--rtt=150] [--down=1600] [--cpu=4] [--images=60] [--image-kb=40] [--visit=first|repeat] [--warm-ms=8000] [--json]
+// --visit=repeat מודד כניסה חוזרת: ה-Service Worker מותקן, והמטמונים מלאים.
 // PLAYWRIGHT_CHROMIUM=/path/to/chromium בוחר דפדפן אחר מזה של Playwright,
 // ו-FIRST_LOAD_DEBUG=1 מדפיס את ציר הזמן של כל הבקשות בכל ריצה.
 //
@@ -41,6 +42,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import zlib from 'node:zlib';
+import { createHash, X509Certificate } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { chromium } from '@playwright/test';
@@ -54,7 +56,8 @@ const DEBUG = Boolean(process.env.FIRST_LOAD_DEBUG);
 export function parseArgs(argv) {
     const options = {
         root: 'dist', runs: 7, viewport: 'desktop', network: 'priority',
-        rtt: 150, down: 1600, cpu: 4, images: 60, imageKb: 40, json: false
+        rtt: 150, down: 1600, cpu: 4, images: 60, imageKb: 40, json: false,
+        visit: 'first', warmMs: 8000
     };
     for (const arg of argv) {
         const [, key, value = 'true'] = /^--([a-z-]+)(?:=(.*))?$/.exec(arg) || [];
@@ -64,6 +67,7 @@ export function parseArgs(argv) {
         options[name] = typeof options[name] === 'number' ? Number(value) : (typeof options[name] === 'boolean' ? value !== 'false' : value);
     }
     if (!['priority', 'fair'].includes(options.network)) throw new Error(`--network לא מוכר: ${options.network}`);
+    if (!['first', 'repeat'].includes(options.visit)) throw new Error(`--visit לא מוכר: ${options.visit}`);
     return options;
 }
 
@@ -77,7 +81,11 @@ const THIRD_PARTY = [
     { host: 'fonts.googleapis.com', bytes: 1_617, type: 'text/css; charset=utf-8', body: '' }
 ];
 
-const API_HOSTS = [new URL(API_ORIGIN).hostname, new URL(STAGING_API_ORIGIN).hostname];
+// הגשר ב-Supabase שדרכו ה-Service Worker מוריד תמונות כטקסט מעורבל (sw.js).
+// גם הוא ממופה לשרת המקומי, שעונה באותה צורה כמו ה-Worker ב-?b64=1.
+const BRIDGE_HOST = 'ydcfafijktzasrkkxyux.supabase.co';
+const BRIDGE_PATH = '/functions/v1/gallery-media';
+const API_HOSTS = [new URL(API_ORIGIN).hostname, new URL(STAGING_API_ORIGIN).hostname, BRIDGE_HOST];
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 const transferMs = (bytes, kbps) => (bytes * 8) / kbps;
 
@@ -123,6 +131,7 @@ export function createLink({ kbps, limited = true }) {
         if (!queue.length) credit = 0;
     };
     return {
+        kbps,
         send({ body, weight, write, end }) {
             if (!limited) { write(body); end(); return; }
             queue.push({ body, weight, write, end, offset: 0, seq: seq++ });
@@ -132,8 +141,9 @@ export function createLink({ kbps, limited = true }) {
 }
 
 // שרת סטטי כמו GitHub Pages: gzip לקבצי טקסט ו-max-age של עשר דקות.
-function startStaticServer(root, link) {
-    const server = http.createServer((request, response) => {
+function startStaticServer(root, link, delayMs = 0) {
+    const server = http.createServer(async (request, response) => {
+        if (delayMs) await sleep(delayMs);
         const url = new URL(request.url || '/', 'http://127.0.0.1');
         let file = path.join(root, path.posix.normalize(decodeURIComponent(url.pathname)));
         if (!file.startsWith(root)) { response.writeHead(403); response.end(); return; }
@@ -143,7 +153,9 @@ function startStaticServer(root, link) {
         let body;
         try { body = fs.readFileSync(file); } catch { response.writeHead(404); response.end(); return; }
         const type = MIME_TYPES.get(path.extname(file).toLowerCase()) || 'application/octet-stream';
-        const headers = { 'Content-Type': type, 'Cache-Control': 'max-age=600' };
+        const etag = `"${createHash('sha1').update(body).digest('hex')}"`;
+        const headers = { 'Content-Type': type, 'Cache-Control': 'max-age=600', ETag: etag };
+        if (request.headers['if-none-match'] === etag) { response.writeHead(304, headers); response.end(); return; }
         if (/^(?:text\/|application\/(?:json|manifest))/.test(type) && /gzip/.test(request.headers['accept-encoding'] || '')) {
             body = zlib.gzipSync(body);
             headers['Content-Encoding'] = 'gzip';
@@ -157,7 +169,7 @@ function startStaticServer(root, link) {
     return new Promise(resolve => server.listen(0, '127.0.0.1', () => resolve(server)));
 }
 
-// תעודה זמנית ל-HTTPS המקומי (הדפדפן מופעל עם --ignore-certificate-errors).
+// תעודה זמנית ל-HTTPS המקומי (הדפדפן סומך עליה לפי המפתח שלה).
 function makeCertificate(dir) {
     const key = path.join(dir, 'key.pem');
     const cert = path.join(dir, 'cert.pem');
@@ -165,18 +177,32 @@ function makeCertificate(dir) {
     return { key: fs.readFileSync(key), cert: fs.readFileSync(cert) };
 }
 
+function spkiHash(cert) {
+    return createHash('sha256').update(new X509Certificate(cert).publicKey.export({ type: 'spki', format: 'der' })).digest('base64');
+}
+
 // ה-Worker המזויף מאחורי HTTP/2: FakeWorker.handle מקבל route של Playwright,
 // וכאן נבנה אובייקט באותה צורה מבקשה של Node. תמונה מרופדת לגודל אמיתי
 // (PNG מתעלם ממה שאחרי IEND), ו-JSON נדחס כמו ב-Cloudflare. העדיפות של כל
 // זרם נקראת בכל פעימה של הקישור, כך שהעלאת עדיפות באמצע ההורדה נכנסת לתוקף.
-function startApiServer(worker, { certificate, imageBytes, link }) {
+function startApiServer(worker, { certificate, imageBytes, link, delayMs = 0 }) {
     const server = http2.createSecureServer({ ...certificate, allowHTTP1: true }, async (request, response) => {
         const chunks = [];
         for await (const chunk of request) chunks.push(chunk);
         const body = Buffer.concat(chunks);
         const headers = Object.fromEntries(Object.entries(request.headers).filter(([name]) => !name.startsWith(':')));
         const host = request.headers[':authority'] || request.headers.host || new URL(API_ORIGIN).host;
-        const fullUrl = `https://${String(host).replace(/:\d+$/, '')}${request.url}`;
+        if (delayMs) await sleep(delayMs);
+        const thirdParty = THIRD_PARTY.find(entry => String(host).startsWith(entry.host));
+        if (thirdParty) {
+            await sleep(transferMs(thirdParty.bytes, link.kbps));
+            response.writeHead(200, { 'Content-Type': thirdParty.type, 'Cache-Control': 'public, max-age=86400', 'Access-Control-Allow-Origin': '*' });
+            response.end(thirdParty.body);
+            return;
+        }
+        const viaBridge = String(host).startsWith(BRIDGE_HOST) && request.url.startsWith(BRIDGE_PATH);
+        const requestPath = viaBridge ? request.url.slice(BRIDGE_PATH.length) : request.url;
+        const fullUrl = viaBridge ? `${API_ORIGIN}${requestPath}` : `https://${String(host).replace(/:\d+$/, '')}${request.url}`;
         const stream = request.stream;
         let weight = stream?.state?.weight || H2_WEIGHT.low;
         stream?.on?.('priority', (parent, nextWeight) => { weight = nextWeight; });
@@ -196,10 +222,16 @@ function startApiServer(worker, { certificate, imageBytes, link }) {
                 const type = String(out['Content-Type'] || '');
                 // כותרות המטמון של המדיה כמו ב-Worker (serveMedia): תצוגה מקדימה
                 // נשמרת לשנה, המקור לשעה. הזיוף של הבדיקות שולח no-store.
-                if (status === 200 && request.url.startsWith('/media/variants/')) out['Cache-Control'] = 'public, max-age=31536000, immutable';
-                else if (status === 200 && request.url.startsWith('/media/approved/')) out['Cache-Control'] = 'public, max-age=3600, s-maxage=86400';
-                if (/^image\//.test(type) && request.url.startsWith('/media/') && payload.length < imageBytes) {
-                    payload = Buffer.concat([payload, Buffer.alloc(imageBytes - payload.length)]);
+                if (status === 200 && requestPath.startsWith('/media/variants/')) out['Cache-Control'] = 'public, max-age=31536000, immutable';
+                else if (status === 200 && requestPath.startsWith('/media/approved/')) out['Cache-Control'] = 'public, max-age=3600, s-maxage=86400';
+                if (/^image\//.test(type) && requestPath.startsWith('/media/')) {
+                    if (payload.length < imageBytes) payload = Buffer.concat([payload, Buffer.alloc(imageBytes - payload.length)]);
+                    if (viaBridge) {
+                        const total = payload.length;
+                        const masked = Buffer.from(payload.map((value, index) => value ^ ((index * 13 + 91) & 255)));
+                        payload = Buffer.from(JSON.stringify({ data: masked.toString('base64'), x: 1, start: 0, size: total, total, type }));
+                        out['Content-Type'] = 'application/json; charset=utf-8';
+                    }
                 } else if (/json|javascript/.test(type) && /gzip/.test(headers['accept-encoding'] || '')) {
                     payload = zlib.gzipSync(payload);
                     out['Content-Encoding'] = 'gzip';
@@ -303,8 +335,22 @@ function seedWorker(count) {
 // כל ריצה בפרופיל חדש וריק (מטמון קר). פרופיל רגיל ולא browser.newContext():
 // הקשר של newContext הוא פרופיל גלישה בסתר, ו-Chromium אינו מבצע בו
 // <link rel="preconnect"> כלל — המדידה הייתה מתעלמת מהרמזים.
-async function measureOnce({ launchOptions, siteUrl, options, worker }) {
+// בכניסה חוזרת קודמות לה שתי כניסות חימום באותו פרופיל, כל אחת בדפדפן שנסגר:
+// הראשונה מתקינה את ה-Service Worker, והשנייה טוענת דרכו (הגשר) וממלאת את
+// המטמונים. סגירת הדפדפן מרוקנת את מטמון הזיכרון, כמו אצל מבקר שחוזר מחר.
+async function measureOnce(run) {
     const profileDir = fs.mkdtempSync(path.join(os.tmpdir(), 'first-load-profile-'));
+    try {
+        if (run.options.visit === 'repeat') {
+            for (let visit = 0; visit < 2; visit += 1) await visitOnce({ ...run, profileDir, warmUp: true });
+        }
+        return await visitOnce({ ...run, profileDir });
+    } finally {
+        fs.rmSync(profileDir, { recursive: true, force: true });
+    }
+}
+
+async function visitOnce({ launchOptions, siteUrl, options, worker, profileDir, warmUp = false }) {
     const context = await chromium.launchPersistentContext(profileDir, {
         ...launchOptions,
         ...VIEWPORTS[options.viewport],
@@ -315,19 +361,9 @@ async function measureOnce({ launchOptions, siteUrl, options, worker }) {
     try {
         // צד שלישי: התחליף מגיע אחרי ההשהיה של הקובץ האמיתי. כל מקור חיצוני
         // אחר (גופנים מ-gstatic וכדומה) נחסם, כמו בבדיקות. ה-Worker אינו מיורט.
-        const isLocal = url => url.hostname === '127.0.0.1' || url.hostname === 'localhost';
-        const isApi = url => API_HOSTS.includes(url.hostname);
-        await context.route(url => !isLocal(url) && !isApi(url), route => route.abort('blockedbyclient'));
-        const connected = new Set();
-        for (const entry of THIRD_PARTY) {
-            await context.route(url => url.hostname === entry.host, async route => {
-                const setup = connected.has(entry.host) ? 0 : 3 * options.rtt;
-                connected.add(entry.host);
-                await sleep(setup + options.rtt + transferMs(entry.bytes, options.down));
-                await route.fulfill({ status: 200, contentType: entry.type, body: entry.body });
-            });
-        }
-
+        // בלי יירוט (context.route): הוא מכבה את מטמון ה-HTTP של הדפדפן, והמדידה
+        // הייתה מורידה שוב ושוב את מה שאצל מבקר אמיתי כבר שמור. צד שלישי ממופה
+        // לשרת המקומי, וההשהיות הן בשרתים (CDP אינו חל על ה-Service Worker).
         const page = context.pages()[0] || await context.newPage();
         if (DEBUG) {
             page.on('console', message => { if (message.type() === 'error') console.error('[console]', message.text()); });
@@ -340,7 +376,7 @@ async function measureOnce({ launchOptions, siteUrl, options, worker }) {
         await cdp.send('Network.enable');
         await cdp.send('Network.emulateNetworkConditions', {
             offline: false,
-            latency: options.rtt,
+            latency: 0,
             // ב-priority הפס מוגבל בקישור של השרתים, ולא כאן.
             downloadThroughput: options.network === 'fair' ? (options.down * 1000) / 8 : -1,
             uploadThroughput: options.network === 'fair' ? (750 * 1000) / 8 : -1
@@ -362,7 +398,12 @@ async function measureOnce({ launchOptions, siteUrl, options, worker }) {
 
         if (DEBUG) console.error(`[goto] ${Date.now()}`);
         await page.goto(`${siteUrl}?api=production`, { waitUntil: 'commit' });
-        await page.waitForFunction(() => window.__firstLoad?.firstCard !== null && window.__firstLoad?.firstHero !== null, null, { timeout: 90_000, polling: 50 });
+        await page.waitForFunction(() => window.__firstLoad?.firstCard !== null && window.__firstLoad?.firstHero !== null, null, { timeout: 45_000, polling: 50 });
+        if (warmUp) {
+            await page.waitForFunction(() => navigator.serviceWorker.controller, null, { timeout: 45_000, polling: 100 });
+            await sleep(options.warmMs);
+            return null;
+        }
         // שנייה וחצי נוספות: LCP ו-CLS ממשיכים להתעדכן אחרי התמונה הראשונה.
         await sleep(1500);
         const probe = await page.evaluate(() => ({ ...window.__firstLoad, timeOrigin: performance.timeOrigin }));
@@ -390,7 +431,6 @@ async function measureOnce({ launchOptions, siteUrl, options, worker }) {
         };
     } finally {
         await context.close();
-        fs.rmSync(profileDir, { recursive: true, force: true });
     }
 }
 
@@ -426,20 +466,26 @@ async function main() {
     let apiServer;
     let proxy;
     try {
-        for (const root of roots) staticServers.push(await startStaticServer(root, link));
+        const delayMs = options.rtt;
+        for (const root of roots) staticServers.push(await startStaticServer(root, link, delayMs));
         const certificate = makeCertificate(tempDir);
         // כל ריצה מקבלת Worker נקי, ולכן השרת מפנה לזה של הריצה הנוכחית.
         const current = { worker: null };
         apiServer = await startApiServer({ handle: route => current.worker.handle(route) }, {
-            certificate, imageBytes: options.imageKb * 1024, link
+            certificate, imageBytes: options.imageKb * 1024, link, delayMs
         });
         proxy = await startConnectionDelayProxy(apiServer.address().port, 3 * options.rtt);
         const proxyPort = proxy.address().port;
         const launchOptions = {
             executablePath: process.env.PLAYWRIGHT_CHROMIUM || undefined,
             args: [
-                `--host-resolver-rules=${API_HOSTS.map(host => `MAP ${host} 127.0.0.1:${proxyPort}`).join(', ')}`,
-                '--ignore-certificate-errors',
+                `--host-resolver-rules=${[
+                    ...[...API_HOSTS, ...THIRD_PARTY.map(entry => entry.host)].map(host => `MAP ${host} 127.0.0.1:${proxyPort}`),
+                    'MAP fonts.gstatic.com ~NOTFOUND'
+                ].join(', ')}`,
+                // לפי המפתח של התעודה ולא --ignore-certificate-errors הכללי: עם
+                // שגיאת תעודה Chromium אינו שומר את התשובה במטמון ה-HTTP.
+                `--ignore-certificate-errors-spki-list=${spkiHash(certificate.cert)}`,
                 // ה-Worker ממופה לשרת המקומי; פרוקסי של הסביבה היה עוקף את המיפוי.
                 '--no-proxy-server'
             ]
@@ -469,7 +515,7 @@ async function main() {
         return;
     }
     const format = (value, digits = 0) => (value === null ? '—' : value.toFixed(digits));
-    console.log(`\n${options.viewport} · ${options.network} · RTT ${options.rtt}ms · ${options.down}kbps · CPU ×${options.cpu} · ${options.runs} ריצות (חציון [מינ׳–מקס׳])`);
+    console.log(`\n${options.viewport} · ${options.visit} · ${options.network} · RTT ${options.rtt}ms · ${options.down}kbps · CPU ×${options.cpu} · ${options.runs} ריצות (חציון [מינ׳–מקס׳])`);
     for (const [key, label, digits] of [
         ['firstCard', 'תמונת הכרטיס הראשונה (ms)', 0],
         ['firstHero', 'תמונת הפסיפס הראשונה (ms)', 0],
