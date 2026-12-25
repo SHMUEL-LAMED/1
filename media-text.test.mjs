@@ -252,3 +252,28 @@ test("Service Worker: קובץ מגובב של הבנייה מהמטמון בל�
     assert.equal(requests.length, expected, path);
   }
 });
+
+test("Worker: החלק הראשון של תמונה נקרא ב-R2 בפנייה אחת, וקובץ חסר מחזיר 404", async () => {
+  bucket.put("approved/a/once.jpg", sampleBytes(500), "image/jpeg");
+  const original = { get: bucket.get, head: bucket.head };
+  const calls = [];
+  bucket.get = function (...args) { calls.push("get"); return original.get.apply(this, args); };
+  bucket.head = function (...args) { calls.push("head"); return original.head.apply(this, args); };
+  try {
+    const part = await (await call("/media/approved/a/once.jpg?b64=1&range=bytes%3D0-2097151")).json();
+    assert.deepEqual(calls, ["get"]);
+    assert.equal(part.total, 500);
+    assert.equal(part.size, 500);
+    assert.equal((await call("/media/approved/a/missing.jpg?b64=1")).status, 404);
+  } finally {
+    Object.assign(bucket, original);
+  }
+});
+
+test("Service Worker: ההתקנה אינה מחכה למעטפת, והיא נשמרת כשהדף מבקש", () => {
+  const sw = fs.readFileSync(new URL("./sw.js", import.meta.url), "utf8");
+  const install = sw.slice(sw.indexOf('addEventListener("install"'), sw.indexOf('addEventListener("activate"'));
+  assert.match(install, /skipWaiting\(\)/);
+  assert.ok(!/APP_SHELL/.test(install));
+  assert.match(sw, /"cache-shell"\) event\.waitUntil\(cacheMissingShell\(\)\)/);
+});

@@ -4,7 +4,7 @@ import { uploadToDrive, driveUploadButton, DRIVE_UPLOAD_ICON, DRIVE_UPLOAD_BUTTO
 // נוצר מפיצול index.html למודולים נפרדים; הלוגיקה זהה למקור.
 
 // בחירת המקור להצגה: תצוגה מקדימה כשקיימת, ואם לא — המקור כפי שהיה.
-import { pickCardSource, pickLightboxSource, pickPosterSource, pickBackdropSource, mediaOrientation, MEDIA_ORIENTATIONS, placeholderCssUrl } from './media-variants.js';
+import { LARGE_CARD_IMAGE_SIZES, pickCardSource, pickLightboxSource, pickPosterSource, pickBackdropSource, mediaOrientation, MEDIA_ORIENTATIONS, placeholderCssUrl } from './media-variants.js';
 // "אקראי" במיון ו"תמונה אקראית": סדר שנשאר יציב לאורך הביקור (gallery-random.js).
 import { createStableShuffle, pickRandomItem } from './gallery-random.js';
 // תצוגה מקדימה של סרטון בריחוף או במיקוד על הכרטיס (מושתקת, כמה שניות).
@@ -53,7 +53,7 @@ import {
     isShareCancel, hashToRestore, findRecordById, withRecord
 } from './media-link.js';
 // הטעינה הראשונה: אילו תמונות יורדות מיד ובעדיפות גבוהה (first-load.js).
-import { aboveFoldCardCount, heroTileLoading, MAX_EAGER_CARDS } from './first-load.js';
+import { aboveFoldCardCount, heroTileLoading, MAX_EAGER_CARDS, WARM_AHEAD_CARDS, WARM_AHEAD_PARALLEL, warmAheadAllowed, firstCardFromViewport, instantPreviewSource } from './first-load.js';
 import {
     fillHeroTiles, HERO_MOSAIC_LIMIT, HERO_NEXT_STORAGE_KEY, HERO_PREPARE_DELAY_MS, HERO_SWAP_INTERVAL_MS,
     mergeHeroPool, nextHeroSwap, parsePreparedHeroIds, pickRandomHeroItems
@@ -2256,6 +2256,13 @@ function loadMediaEditCanvas() {
     return mediaEditCanvasPromise;
 }
 
+// המקור של כרטיס ברשת, לפי גודל הכרטיסים שהמשתמש בחר.
+function gridCardSource(item) {
+    const source = editAwareSource(item, pickCardSource(item, window.safeImageUrl));
+    if (!source.sizes || document.getElementById('photosGrid')?.dataset?.density !== 'large') return source;
+    return { ...source, sizes: LARGE_CARD_IMAGE_SIZES };
+}
+
 // בונה כרטיס אחד, בלי מספרו ומיקומו (אלה נכתבים ב-placeGalleryCard). הוצא
 // מהלולאה כדי שגם המנה הראשונה וגם כל מנה נוספת ייבנו מאותו קוד בדיוק.
 function buildGalleryCard(img, isEditBlocked) {
@@ -2274,7 +2281,7 @@ function buildGalleryCard(img, isEditBlocked) {
     // הכרטיס מציג את התצוגה הקטנה (thumb) כשקיימת; סרטון מקבל אותה כפוסטר
     // במקום ריבוע שחור. אם התצוגה לא נטענת — נופלים אל המקור.
     const videoPoster = pickPosterSource(img, window.safeImageUrl, { small: true });
-    const cardSource = editAwareSource(img, pickCardSource(img, window.safeImageUrl));
+    const cardSource = gridCardSource(img);
     const durationLabel = formatMediaDuration(img.duration);
     // נוסף מאז הביקור הקודם. נקודת הייחוס קבועה לאורך הביקור, ולכן התג חלק
     // מהמרקאפ שמושווה בלי לגרום לבנייה מחדש של כרטיסים.
@@ -2369,6 +2376,7 @@ window.handleCardImageLoad = function(image) {
         if (edit) loadMediaEditCanvas().then(module => module.applyEditToImage(image, image.currentSrc || image.src, edit, { maxSide: 960 })).catch(() => {});
     }
     image.closest('.gallery-media')?.classList.add('is-loaded');
+    scheduleGalleryWarmup();
     const card = image.closest('.gallery-card');
     if (!card) return;
     const measured = aspectRatioFrom(image.naturalWidth, image.naturalHeight);
@@ -2376,6 +2384,101 @@ window.handleCardImageLoad = function(image) {
         card.style.setProperty('--media-ratio', String(measured));
     }
 };
+
+// --- הורדה מראש של התמונות הבאות (first-load.js, "תמונות שמתחת למסך") ---
+const galleryWarming = new Set();
+const galleryWarmedUrls = new Set();
+let galleryWarmTimer = null;
+let galleryWarmScrollBound = false;
+
+function scheduleGalleryWarmup() {
+    if (galleryWarmTimer || typeof IntersectionObserver !== 'function') return;
+    if (!galleryWarmScrollBound) {
+        galleryWarmScrollBound = true;
+        window.addEventListener?.('scroll', scheduleGalleryWarmup, { passive: true });
+        bindLightboxWarmup();
+    }
+    galleryWarmTimer = setTimeout(() => {
+        galleryWarmTimer = null;
+        warmUpcomingGalleryImages();
+    }, 120);
+    galleryWarmTimer?.unref?.();
+}
+
+function trackGalleryWarming(image) {
+    galleryWarming.add(image);
+    // מקום שהתפנה מתמלא מיד, בלי ההשהיה שמיועדת לגלילה.
+    const done = () => { galleryWarming.delete(image); warmUpcomingGalleryImages(); };
+    image.addEventListener('load', done, { once: true });
+    image.addEventListener('error', done, { once: true });
+}
+
+function warmUpcomingGalleryImages() {
+    // התמונה שנפתחה בגדול קודמת לכל מה שמתחת לה; כשהיא מגיעה ממשיכים.
+    if (isLightboxOpen() && document.getElementById('lightboxImage')?.complete === false) return;
+    if (document.hidden || document.readyState !== 'complete' || !warmAheadAllowed(navigator?.connection)) return;
+    // כרטיס שהוסר מהרשת (מעבר תיקייה) אינו תופס מקום בתור.
+    for (const image of galleryWarming) if (image.galleryWarmCard && !image.isConnected) galleryWarming.delete(image);
+    const cards = galleryRenderedCards;
+    if (!cards.length || typeof cards[0].node?.getBoundingClientRect !== 'function') return;
+    const first = firstCardFromViewport(cards.length, index => cards[index].node.getBoundingClientRect().bottom);
+    const limit = first + WARM_AHEAD_CARDS;
+    for (let index = first; index < Math.min(limit, cards.length); index += 1) {
+        const image = cards[index].node.querySelector('img.gallery-card-img');
+        if (!image || image.complete && image.naturalWidth || galleryWarming.has(image)) continue;
+        // תמונה שעל המסך עוד יורדת: קודם היא, והסיום שלה קורא לכאן שוב.
+        if (image.getBoundingClientRect().top < window.innerHeight) return;
+        if (galleryWarming.size >= WARM_AHEAD_PARALLEL) return;
+        if (image.loading !== 'lazy') continue;
+        image.galleryWarmCard = true;
+        trackGalleryWarming(image);
+        image.fetchPriority = 'low';
+        image.loading = 'eager';
+    }
+    // המנה הבאה, שהכרטיסים שלה עוד לא נבנו: התמונה נכנסת למטמון של הדפדפן.
+    for (const item of galleryPageItems.slice(cards.length, Math.max(cards.length, limit))) {
+        if (galleryWarming.size >= WARM_AHEAD_PARALLEL) return;
+        const source = gridCardSource(item);
+        // בלי תצוגה מוקטנת היה יורד המקור המלא; הוא נשאר לטעינה הרגילה.
+        if (!source.isVariant || source.editPending || galleryWarmedUrls.has(source.url)) continue;
+        galleryWarmedUrls.add(source.url);
+        const loader = createLightboxLoader(source, 'low');
+        trackGalleryWarming(loader);
+    }
+}
+
+// עכבר שנח על כרטיס, או אצבע שנוגעת בו בלי לגלול, הם כמעט תמיד רגע לפני
+// פתיחה בגדול: התמונה הגדולה מתחילה לרדת כבר אז.
+const LIGHTBOX_INTENT_MS = 60;
+function bindLightboxWarmup() {
+    if (typeof document.addEventListener !== 'function') return;
+    let timer = null;
+    let current = null;
+    const cancel = () => { clearTimeout(timer); current = null; };
+    const intend = event => {
+        const node = event.target?.closest?.('#photosGrid .gallery-card');
+        if (node === current) return;
+        cancel();
+        if (!node || !warmAheadAllowed(navigator?.connection)) return;
+        current = node;
+        timer = setTimeout(() => {
+            const id = galleryRenderedCards.find(card => card.node === node)?.id;
+            const item = id && galleryPageItems.find(entry => window.safeRecordId(entry.id) === id);
+            const source = item && !window.isVideoRecord(item) ? lightboxPreviewSource(item) : null;
+            if (source?.srcset) startLightboxImageLoad(source);
+        }, LIGHTBOX_INTENT_MS);
+    };
+    document.addEventListener('pointerover', event => { if (event.pointerType === 'mouse') intend(event); }, { passive: true });
+    document.addEventListener('pointerdown', intend, { passive: true });
+    document.addEventListener('pointercancel', cancel, { passive: true });
+}
+
+// התמונה שכבר ירדה לכרטיס של הפריט, או ריק.
+function loadedCardImageUrl(item) {
+    const id = window.safeRecordId(item?.id);
+    const image = galleryRenderedCards.find(card => card.id === id)?.node?.querySelector?.('img.gallery-card-img');
+    return image?.complete && image.naturalWidth > 0 ? image.currentSrc || '' : '';
+}
 
 // מוסיפה את המנה הבאה בלבד. כשכל מה שהורד כבר מוצג ובענן נותרו עוד תמונות,
 // הן מתבקשות מהענף שמטפל בעימוד בשרת. manual=true מגיע מכפתור „הצג עוד”.
@@ -4260,7 +4363,7 @@ function dataSaverEnabled() {
 // הטוען הוא <img> מנותק עם אותם srcset ו-sizes, כך שהדפדפן בוחר את אותו
 // קובץ שיבחר בתצוגה המלאה. כשיש עותק AVIF הוא יושב בתוך <picture> מנותק עם
 // <source type="image/avif">, ודפדפן שמפענח AVIF טוען אותו בדיוק כמו בתצוגה.
-function createLightboxLoader(source) {
+function createLightboxLoader(source, priority = '') {
     let loader;
     if (source.avifSrcset && typeof document.createElement === 'function') {
         const picture = document.createElement('picture');
@@ -4275,6 +4378,7 @@ function createLightboxLoader(source) {
         loader = new Image();
     }
     loader.decoding = 'async';
+    if (priority) loader.fetchPriority = priority;
     if (source.srcset) {
         loader.sizes = source.sizes;
         loader.srcset = source.srcset;
@@ -4283,10 +4387,13 @@ function createLightboxLoader(source) {
     return loader;
 }
 
-function startLightboxImageLoad(source) {
+function startLightboxImageLoad(source, priority = '') {
     const key = lightboxSourceKey(source);
     const existing = lightboxPreloads.get(key);
-    if (existing) return existing;
+    if (existing) {
+        if (!priority && !existing.complete) existing.fetchPriority = 'high';
+        return existing;
+    }
     while (lightboxPreloads.size >= LIGHTBOX_PRELOAD_LIMIT) {
         const [oldestKey, oldest] = lightboxPreloads.entries().next().value;
         lightboxPreloads.delete(oldestKey);
@@ -4295,7 +4402,7 @@ function startLightboxImageLoad(source) {
             oldest.src = '';
         }
     }
-    const loader = createLightboxLoader(source);
+    const loader = createLightboxLoader(source, priority);
     lightboxPreloads.set(key, loader);
     return loader;
 }
@@ -4310,7 +4417,7 @@ function preloadLightboxNeighbours() {
     const current = window.state.currentLightboxIndex;
     for (const step of [1, -1]) {
         const source = lightboxPreviewSource(currentFilteredImages[(current + step + total) % total]);
-        if (source.url) startLightboxImageLoad(source);
+        if (source.url) startLightboxImageLoad(source, 'low');
     }
 }
 
@@ -4414,7 +4521,18 @@ function updateLightbox(immediate = false) {
         // התמונה הקודמת נשארת על המסך עד שהבאה פוענחה, ורק אז מתחלפת — בלי
         // הבזק של מסך ריק. בפתיחה, או כשאין תמונה קודמת (ממלא מקום של תמונה
         // שבורה), אין מה להשאיר ומציגים מיד.
-        if (immediate || lbImage.hidden || !source.url) {
+        const preview = instantPreviewSource(source, loadedCardImageUrl(img));
+        if (preview && !lightboxPreloads.get(lightboxSourceKey(source))?.complete) {
+            // העותק של הכרטיס מיד, והתמונה הגדולה במקומו כשהיא מוכנה.
+            document.getElementById('lightboxImageFallback')?.remove();
+            setBackdrop();
+            setLightboxPlaceholder(lbImage, '', request);
+            lbStage?.classList.remove('is-loading');
+            lbImage.onerror = null;
+            lbImage.hidden = false;
+            applyLightboxImageSource(lbImage, preview);
+            loadDecodedImage(source).then(show, show).then(scheduleGalleryWarmup);
+        } else if (immediate || lbImage.hidden || !source.url) {
             show();
         } else {
             lbStage?.classList.add('is-loading');

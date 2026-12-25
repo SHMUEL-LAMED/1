@@ -703,6 +703,17 @@ function mediaTextRange(value, size) {
   return { offset: start, length: end - start + 1, total: size };
 }
 
+async function readFirstTextPart(env, key, rangeValue) {
+  const range = mediaTextRange(rangeValue, Number.MAX_SAFE_INTEGER);
+  if (!range || range.offset !== 0) return null;
+  try {
+    const object = await env.GALLERY_BUCKET.get(key, { range: { offset: 0, length: range.length } });
+    return object?.body && object.size > 0 ? object : null;
+  } catch {
+    return null; // קובץ ריק או טווח שלא התקבל: המסלול הרגיל מחזיר את השגיאה המדויקת
+  }
+}
+
 async function serveImage(request, env, pathname, url = null) {
   assertPublicMediaPath(pathname);
   const textMode = url?.searchParams?.get("b64") === "1";
@@ -726,7 +737,12 @@ async function serveImage(request, env, pathname, url = null) {
   }
 
   const rangeHeader = textMode ? null : request.headers.get("Range");
-  const objectHead = (rangeHeader || textMode) ? await env.GALLERY_BUCKET.head(key) : null;
+  // החלק הראשון במצב טקסט (כל תמונה בגלריה) נקרא בפנייה אחת ל-R2, כי התשובה
+  // כוללת גם את הגודל המלא. כל מקרה אחר עובר ב-head כרגיל.
+  const firstPart = textMode
+    ? await readFirstTextPart(env, key, url.searchParams.get("range"))
+    : null;
+  const objectHead = firstPart || ((rangeHeader || textMode) ? await env.GALLERY_BUCKET.head(key) : null);
   let requestedRange = null;
   if (textMode) {
     if (!objectHead) throw apiError("קובץ המדיה לא נמצא.", 404, "not_found");
@@ -750,7 +766,7 @@ async function serveImage(request, env, pathname, url = null) {
       }
     }
   }
-  const object = await env.GALLERY_BUCKET.get(
+  const object = firstPart || await env.GALLERY_BUCKET.get(
     key,
     requestedRange ? { range: { offset: requestedRange.offset, length: requestedRange.length } } : undefined
   );

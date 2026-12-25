@@ -42,6 +42,42 @@ export function heroTileLoading(index) {
     return { loading: 'eager', fetchPriority: index < HERO_HIGH_PRIORITY_TILES ? 'high' : 'auto' };
 }
 
+// --- תמונות שמתחת למסך ---
+
+// תמונה שיורדת בפעם הראשונה לוקחת עד כשנייה (Worker, R2 והגשר), והטעינה
+// העצלה של הדפדפן מבקשת אותה רק כשמתקרבים אליה. לכן אחרי שמה שעל המסך ירד,
+// התמונות הבאות יורדות ברקע לפי הסדר. החיבור לגשר הוא לפעמים HTTP/1.1 (עד 6
+// בקשות יחד), ולכן נשאר תמיד חיבור פנוי לתמונה שהמשתמש גלל אליה.
+export const WARM_AHEAD_CARDS = 48;
+export const WARM_AHEAD_PARALLEL = 5;
+
+export function warmAheadAllowed(connection) {
+    return !connection?.saveData && !/2g$/.test(String(connection?.effectiveType || ''));
+}
+
+// הכרטיס הראשון שתחתיתו בתוך המסך או מתחתיו. הכרטיסים מסודרים מלמעלה למטה,
+// ולכן די בחיפוש בינארי במקום למדוד את כולם. bottomAt(index) ביחס לראש המסך.
+export function firstCardFromViewport(count, bottomAt) {
+    let low = 0;
+    let high = count;
+    while (low < high) {
+        const middle = (low + high) >> 1;
+        if (bottomAt(middle) > 0) high = middle;
+        else low = middle + 1;
+    }
+    return low;
+}
+
+// הפתיחה בגדול: התצוגה שכבר ירדה לכרטיס מוצגת מיד, עד שהגדולה מגיעה. היא
+// נבחרת מתוך ה-srcset של התצוגה המלאה, עם אותו רוחב מוצהר ואותו sizes, ולכן
+// היא תופסת בדיוק את אותו מקום על המסך והתמונה רק מתחדדת. ריק = אין מה להציג.
+export function instantPreviewSource(source, loadedUrl) {
+    if (!loadedUrl || !source?.srcset || !source.sizes) return null;
+    const candidate = `${source.srcset}, ${source.avifSrcset || ''}`.split(/,\s+/)
+        .find(entry => entry.replace(/\s+\d+w$/, '') === loadedUrl && /\s\d+w$/.test(entry));
+    return candidate ? { url: loadedUrl, srcset: candidate, avifSrcset: '', sizes: source.sizes, fallbackUrl: '' } : null;
+}
+
 // --- חיבור מראש ל-Worker ---
 
 // הבקשות ל-Worker יוצאות רק אחרי שהקוד של האתר ירד ורץ, ולכן חיבור שנפתח
