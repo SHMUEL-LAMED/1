@@ -7,6 +7,7 @@
 // כל קריאה לפונקציה של מודול הניהול נעשית דרך window ובאופציונלי, כדי
 // שדף הגלריה יעבוד בלעדיו לחלוטין.
 import { initializeApp, getAuth, signInWithCustomToken, signInAnonymously, onAuthStateChanged, getRedirectResult, signOut, getFirestore, collection, doc, getDoc, getDocs, getDocsPage, getDocsByIds, getCount, getCounts, setDoc, deleteDoc, updateDoc, increment, query, where, orderBy, limit, mutateConversationMessages, deleteConversationAttachmentObject } from "./cloudflare-client.js";
+import { whenMediaWorkerControls } from './media-worker.js';
 
 // שכבת תאימות: הממשק הקיים נשאר זהה, והנתונים נשמרים ב־Cloudflare D1.
 window.db = null;
@@ -398,6 +399,9 @@ async function initFirebase() {
                     });
                 }
                 if (isGoogleUser) window.primeGalleryFeed?.(user);
+                // תמונה שיוצאת לפני שה-Service Worker שולט נחסמת בנטפרי (media-worker.js).
+                await whenMediaWorkerControls();
+                if (window.state.currentUser !== user) return;
                 setupFirestoreListeners(user);
             } else {
                 
