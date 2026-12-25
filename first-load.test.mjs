@@ -4,6 +4,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
+    warmAheadAllowed, firstCardFromViewport, instantPreviewSource,
     aboveFoldCardCount, heroTileLoading, preconnectHints,
     MAX_EAGER_CARDS, HERO_HIGH_PRIORITY_TILES
 } from "./first-load.js";
@@ -117,4 +118,26 @@ test("lucide נטענת async ולא defer, כדי שלא תעכב את app.js",
 test("first-load.js במעטפת של ה-Service Worker, כמו כל מודול של דף הגלריה", () => {
     const sw = readFileSync(new URL("./sw.js", import.meta.url), "utf8");
     assert.match(sw, /"\.\/first-load\.js"/);
+});
+
+test("הורדה מראש: הכרטיס הראשון שבמסך נמצא בלי למדוד את כולם, וחיסכון בנתונים מכבה אותה", () => {
+    let measured = 0;
+    const bottoms = Array.from({ length: 1000 }, (_, index) => index * 100 - 50_000);
+    assert.equal(firstCardFromViewport(1000, index => { measured += 1; return bottoms[index]; }), 501);
+    assert.ok(measured <= 10);
+    assert.equal(firstCardFromViewport(0, () => 1), 0);
+    assert.equal(firstCardFromViewport(3, () => -1), 3);
+    assert.equal(warmAheadAllowed(undefined), true);
+    assert.equal(warmAheadAllowed({ saveData: true }), false);
+    assert.equal(warmAheadAllowed({ effectiveType: '2g' }), false);
+    assert.equal(warmAheadAllowed({ effectiveType: '4g' }), true);
+});
+
+test("פתיחה בגדול: העותק של הכרטיס מוצג מיד עם אותו רוחב מוצהר", () => {
+    const source = { url: 'https://a/m.webp', srcset: 'https://a/t.webp 480w, https://a/m.webp 1280w', avifSrcset: 'https://a/t.avif 480w, https://a/m.avif 1280w', sizes: '100vw' };
+    assert.equal(instantPreviewSource(source, 'https://a/t.webp').srcset, 'https://a/t.webp 480w');
+    assert.equal(instantPreviewSource(source, 'https://a/t.avif').srcset, 'https://a/t.avif 480w');
+    assert.equal(instantPreviewSource(source, 'https://a/other.webp'), null);
+    assert.equal(instantPreviewSource(source, ''), null);
+    assert.equal(instantPreviewSource({ url: 'https://a/o.jpg', srcset: '', sizes: '' }, 'https://a/o.jpg'), null);
 });

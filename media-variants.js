@@ -25,7 +25,11 @@ export const MEDIA_VARIANT_SPECS = Object.freeze({
 // רוחב הכרטיס בגלריה, בקירוב לעמודות של #photosGrid (styles.css): בטלפון
 // שתי עמודות, ובמסך רחב עמודות של 250px ומעלה. בצפיפות פיקסלים כפולה
 // מסך רחב מקבל את medium, ומסך רגיל וטלפון את thumb.
-export const CARD_IMAGE_SIZES = '(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 360px';
+// בטלפון הרוחב מוצהר כ-160px (ולא 50vw): מסך של פי 3 ביקש בגלל הפרש של
+// פחות מעשירית את medium, ששוקלת פי כמה, לכל כרטיס קטן. בתצוגה הגדולה הכרטיס
+// ממלא את רוחב הטלפון, ושם medium נחוצה.
+export const CARD_IMAGE_SIZES = '(max-width: 640px) 160px, (max-width: 1024px) 33vw, 360px';
+export const LARGE_CARD_IMAGE_SIZES = '(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 360px';
 export const IMAGE_VARIANT_NAMES = Object.freeze(['thumb', 'medium']);
 export const VIDEO_VARIANT_NAMES = Object.freeze(['poster', 'thumb']);
 

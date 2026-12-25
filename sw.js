@@ -1,6 +1,6 @@
 // מעטפת האפליקציה והסמל נשמרים לעבודה מהירה וגם במצב לא מקוון.
 // שם המטמון נושא מספר גרסה; העלאת המספר מפילה את הגרסאות הישנות ב-activate.
-const CACHE_VERSION = "v94";
+const CACHE_VERSION = "v95";
 const CACHE_NAME = `simchat-gallery-shell-${CACHE_VERSION}`;
 const CACHE_PREFIX = "simchat-gallery-shell-";
 
@@ -290,12 +290,9 @@ function navigationCacheKey(url) {
 }
 
 self.addEventListener("install", event => {
-  event.waitUntil(
-    caches.open(CACHE_NAME)
-      // קובץ חסר בודד לא אמור להכשיל את ההתקנה כולה.
-      .then(cache => Promise.allSettled(APP_SHELL.map(asset => cache.add(asset))))
-      .then(() => self.skipWaiting())
-  );
+  // ההתקנה אינה מחכה למעטפת: בכניסה ראשונה הגלריה ממתינה לשליטה
+  // (media-worker.js), וכל קובץ שיורד כאן היה מעכב את התמונה הראשונה.
+  event.waitUntil(self.skipWaiting());
 });
 
 self.addEventListener("activate", event => {
@@ -317,7 +314,17 @@ self.addEventListener("activate", event => {
 // אותן עד הרענון הבא (app.js, reloadBrokenImagesWhenMediaWorkerControls).
 self.addEventListener("message", event => {
   if (event.data === "claim-clients") event.waitUntil(self.clients.claim());
+  if (event.data === "cache-shell") event.waitUntil(cacheMissingShell());
 });
+
+// המעטפת לשימוש לא מקוון יורדת כשהדף כבר נטען ושקט (app.js מבקש), ורק מה
+// שחסר בה. קובץ חסר בודד אינו מכשיל את השאר, והכניסה הבאה תשלים אותו.
+async function cacheMissingShell() {
+  const cache = await caches.open(CACHE_NAME);
+  await Promise.allSettled(APP_SHELL.map(async asset => {
+    if (!(await cache.match(asset))) await cache.add(asset);
+  }));
+}
 
 // stale-while-revalidate: מגיש מיד מהמטמון ומרענן ברקע לפעם הבאה.
 // תשובה חוצת-מקור מגיעה כ-opaque (status 0) ועדיין ניתנת לשמירה; כישלון

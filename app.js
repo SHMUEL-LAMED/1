@@ -48,7 +48,7 @@ window.CLOUD_BACKGROUND_JOBS = true;
 // גרסת האתר, כפי שהיא מצורפת לכל דיווח שגיאה. אין לקוד גישה ל-git, ולכן
 // הערך חייב להיות זהה ל-CACHE_VERSION שב-sw.js ולעלות יחד איתו בכל פריסה;
 // error-monitor.test.mjs נועל את ההתאמה בין השניים.
-const SITE_VERSION = 'v94';
+const SITE_VERSION = 'v95';
 window.SITE_VERSION = SITE_VERSION;
 
 // מודולים שנקודות הכניסה שלהם נמצאות כולן מאחורי פעולה מפורשת של המשתמש
@@ -1676,7 +1676,11 @@ window.setGalleryDensity = function(density, persist = true) {
     document.querySelectorAll('.density-toggle [data-density]').forEach(button => {
         button.setAttribute('aria-pressed', String(button.dataset.density === next));
     });
-    if (persist) writeGalleryPreference(GALLERY_DENSITY_KEY, next);
+    if (persist) {
+        writeGalleryPreference(GALLERY_DENSITY_KEY, next);
+        // כרטיס גדול בטלפון צריך תצוגה חדה יותר (gridCardSource ב-gallery.js).
+        window.renderImages?.();
+    }
 };
 
 // פריסת הרשת: "רשת" (משבצות אחידות, התמונה נחתכת) או "פסיפס" (כל תמונה ביחס
@@ -1847,6 +1851,10 @@ document.addEventListener('DOMContentLoaded', () => {
                 return null;
             })
             : Promise.resolve(null);
+        serviceWorkerRegistration
+            .then(registration => registration && navigator.serviceWorker.ready)
+            .then(registration => registration?.active?.postMessage('cache-shell'))
+            .catch(() => { /* בלי מעטפת שמורה האתר עובד כרגיל, רק לא במצב לא מקוון */ });
         installSiteUpdateWatcher({ registration: serviceWorkerRegistration });
     } catch (error) {
         console.error('UI initialization error:', error);
