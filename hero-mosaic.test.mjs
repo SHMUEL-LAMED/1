@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
-    fillHeroTiles, HERO_MOSAIC_LIMIT, mergeHeroPool, nextHeroSwap, pickRandomHeroItems,
+    fillHeroTiles, HERO_MOSAIC_LIMIT, mergeHeroPool, nextHeroSwap, parsePreparedHeroIds, pickRandomHeroItems,
 } from "./hero-mosaic.js";
 
 const items = count => Array.from({ length: count }, (_, index) => ({ id: `p${index}` }));
@@ -75,4 +75,14 @@ test("nextHeroSwap עם אריח יחיד יכול להחליף אותו שוב"
 test("hero-mosaic.js במעטפת של ה-Service Worker ובבדיקת התחביר", () => {
     assert.match(readFileSync(new URL("./sw.js", import.meta.url), "utf8"), /"\.\/hero-mosaic\.js"/);
     assert.match(readFileSync(new URL("./package.json", import.meta.url), "utf8"), /node --check hero-mosaic\.js/);
+});
+
+test("הפסיפס שהוכן מראש: המזהים השמורים מוצגים קודם, וערך פגום הוא רשימה ריקה", () => {
+    assert.deepEqual(parsePreparedHeroIds('["p2","p4"]'), ["p2", "p4"]);
+    assert.equal(parsePreparedHeroIds('["1","2","3","4","5","6"]').length, HERO_MOSAIC_LIMIT);
+    for (const bad of [null, "", "{", "{}", "[1,null]"]) assert.deepEqual(parsePreparedHeroIds(bad), []);
+    const pool = Array.from({ length: 9 }, (_, index) => ({ id: `p${index}` }));
+    const tiles = fillHeroTiles(["p2", "deleted", "p4"], pool).map(item => item.id);
+    assert.deepEqual(tiles.slice(0, 2), ["p2", "p4"]);
+    assert.equal(tiles.length, HERO_MOSAIC_LIMIT);
 });

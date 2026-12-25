@@ -1,6 +1,6 @@
 // מעטפת האפליקציה והסמל נשמרים לעבודה מהירה וגם במצב לא מקוון.
 // שם המטמון נושא מספר גרסה; העלאת המספר מפילה את הגרסאות הישנות ב-activate.
-const CACHE_VERSION = "v91";
+const CACHE_VERSION = "v92";
 const CACHE_NAME = `simchat-gallery-shell-${CACHE_VERSION}`;
 const CACHE_PREFIX = "simchat-gallery-shell-";
 
@@ -361,6 +361,21 @@ function networkFirst(request, cacheName) {
     .catch(() => caches.match(request, { cacheName }).then(cached => cached || caches.match(request)));
 }
 
+// התבנית של Vite: שם, מקף ו-8 תווי גיבוב. קובצי המקור אינם תחת assets/.
+const HASHED_ASSET_PATTERN = /\/assets\/[^/]+-[A-Za-z0-9_-]{8}\.(?:js|css)$/;
+
+function cacheFirst(request, cacheName) {
+  return caches.match(request, { cacheName })
+    .catch(() => undefined)
+    .then(cached => cached || fetch(request).then(response => {
+      if (response && response.ok) {
+        const copy = response.clone();
+        caches.open(cacheName).then(cache => cache.put(request, copy)).catch(() => {});
+      }
+      return response;
+    }));
+}
+
 self.addEventListener("fetch", event => {
   const request = event.request;
   if (request.method !== "GET") return;
@@ -405,6 +420,13 @@ self.addEventListener("fetch", event => {
         .catch(() => caches.match(pageKey, { cacheName: CACHE_NAME })
           .then(cached => cached || caches.match(pageKey)))
     );
+    return;
+  }
+
+  // קבצים מגובבים של הבנייה (assets/app-<hash>.js): השם משתנה עם התוכן, ולכן
+  // עותק שמור לעולם אינו ישן ואין טעם לאמת אותו מול השרת בכל כניסה.
+  if (HASHED_ASSET_PATTERN.test(url.pathname)) {
+    event.respondWith(cacheFirst(request, CACHE_NAME));
     return;
   }
 

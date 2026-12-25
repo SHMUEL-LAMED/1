@@ -54,7 +54,10 @@ import {
 } from './media-link.js';
 // הטעינה הראשונה: אילו תמונות יורדות מיד ובעדיפות גבוהה (first-load.js).
 import { aboveFoldCardCount, heroTileLoading, MAX_EAGER_CARDS } from './first-load.js';
-import { fillHeroTiles, HERO_MOSAIC_LIMIT, HERO_SWAP_INTERVAL_MS, mergeHeroPool, nextHeroSwap } from './hero-mosaic.js';
+import {
+    fillHeroTiles, HERO_MOSAIC_LIMIT, HERO_NEXT_STORAGE_KEY, HERO_PREPARE_DELAY_MS, HERO_SWAP_INTERVAL_MS,
+    mergeHeroPool, nextHeroSwap, parsePreparedHeroIds, pickRandomHeroItems
+} from './hero-mosaic.js';
 // זיהוי הכפילויות לפני העלאה (ראו resolveDuplicateMedia).
 import { duplicateLookupHashes, markDuplicates, duplicateLabel } from './users-model.js';
 // תיקיות מקוננות ותמונת שער: העץ, הכרטיסים, פירורי הלחם ותת־התיקיות (gallery-folders.js).
@@ -1661,7 +1664,8 @@ function currentHeroIds(mosaic) {
 function renderHeroMosaic() {
     const mosaic = document.getElementById('heroMosaic');
     if (!mosaic) return;
-    const tiles = fillHeroTiles(currentHeroIds(mosaic), heroMosaicPool(), { limit: HERO_MOSAIC_LIMIT, usable: heroTileUsable });
+    const shown = currentHeroIds(mosaic);
+    const tiles = fillHeroTiles(shown.length ? shown : preparedHeroIds(), heroMosaicPool(), { limit: HERO_MOSAIC_LIMIT, usable: heroTileUsable });
     const key = tiles.map(item => window.safeRecordId(item.id)).join('|');
     if (mosaic.dataset.mosaicKey !== key) {
         mosaic.dataset.mosaicKey = key;
@@ -1672,6 +1676,43 @@ function renderHeroMosaic() {
         ).join('');
     }
     startHeroMosaicRotation();
+    if (tiles.length) scheduleNextHeroMosaic();
+}
+
+function preparedHeroIds() {
+    try {
+        return parsePreparedHeroIds(localStorage.getItem(HERO_NEXT_STORAGE_KEY));
+    } catch {
+        return [];
+    }
+}
+
+// מכין ברקע את הפסיפס של הכניסה הבאה (hero-mosaic.js), פעם אחת בכל טעינה של
+// הדף ורק אחרי שהתמונות שעל המסך ירדו. בחיסכון בנתונים לא יורד דבר מראש.
+let heroPrepareScheduled = false;
+function scheduleNextHeroMosaic() {
+    if (heroPrepareScheduled || navigator?.connection?.saveData) return;
+    heroPrepareScheduled = true;
+    const run = () => {
+        const mosaic = document.getElementById('heroMosaic');
+        if (!mosaic) return;
+        const picked = pickRandomHeroItems(heroMosaicPool(), HERO_MOSAIC_LIMIT, {
+            exclude: new Set(currentHeroIds(mosaic)), usable: heroTileUsable
+        });
+        Promise.all(picked.map(item => new Promise(resolve => {
+            const image = new Image();
+            image.fetchPriority = 'low';
+            image.onload = () => resolve(window.safeRecordId(item.id));
+            image.onerror = () => resolve('');
+            image.src = heroTileUrl(item);
+        }))).then(ids => {
+            const ready = ids.filter(Boolean);
+            if (ready.length) localStorage.setItem(HERO_NEXT_STORAGE_KEY, JSON.stringify(ready));
+        }).catch(() => { /* אחסון חסום: הכניסה הבאה בוחרת באקראי */ });
+    };
+    const wait = () => setTimeout(run, HERO_PREPARE_DELAY_MS)?.unref?.();
+    if (document.readyState === 'complete') wait();
+    else window.addEventListener?.('load', wait, { once: true });
 }
 
 let heroRotationTimer = null;

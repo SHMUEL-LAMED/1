@@ -72,6 +72,20 @@ test('הפסיפס מחליף מדי כמה שניות אריח אחד בתמו�
     await expect(tiles(page)).toHaveCount(5);
 });
 
+test('הפסיפס של הכניסה הבאה יורד ברקע, ומוצג מיד בכניסה הבאה', async ({ page, worker }) => {
+    worker.seedGallery({ images: 12 });
+    await seedSession(page, { worker });
+    await page.goto('/');
+    await expect(tiles(page)).toHaveCount(5);
+    const shownIds = () => page.locator('#heroMosaic > span').evaluateAll(nodes => nodes.map(node => node.dataset.heroId));
+    const prepared = () => page.evaluate(() => JSON.parse(localStorage.getItem('simchas_hero_next') || '[]'));
+    await expect.poll(async () => (await prepared()).length).toBe(5);
+    const next = await prepared();
+    await page.reload();
+    await expect(tiles(page)).toHaveCount(5);
+    expect(await shownIds()).toEqual(next);
+});
+
 test.describe('טלפון', () => {
     test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
 
