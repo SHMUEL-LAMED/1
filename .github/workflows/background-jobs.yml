@@ -30,8 +30,14 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci --ignore-scripts
+      # מאגר ה-apt של Microsoft במכונת GitHub מחזיר לפעמים 403 ומפיל את ההתקנה.
+      # Chromium אינו צריך אותו: בכישלון מסירים את המאגר ומנסים שוב פעם אחת.
       - name: Install image processing runtime
-        run: npx playwright install --with-deps chromium
+        run: |
+          npx playwright install --with-deps chromium && exit 0
+          echo "::warning::התקנת הדפדפן נכשלה; מנסה שוב בלי מאגר ה-apt של Microsoft"
+          sudo rm -f /etc/apt/sources.list.d/microsoft-prod.list /etc/apt/sources.list.d/microsoft-prod.sources
+          npx playwright install --with-deps chromium
       - name: Process gallery without a user browser
         run: node scripts/background-jobs.mjs
       # אותו job ואותו OIDC: גיבוי D1 יומי, ניקוי סל המחזור אחרי 30 יום, התראה
