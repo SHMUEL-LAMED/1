@@ -1,6 +1,6 @@
 // מעטפת האפליקציה והסמל נשמרים לעבודה מהירה וגם במצב לא מקוון.
 // שם המטמון נושא מספר גרסה; העלאת המספר מפילה את הגרסאות הישנות ב-activate.
-const CACHE_VERSION = "v92";
+const CACHE_VERSION = "v93";
 const CACHE_NAME = `simchat-gallery-shell-${CACHE_VERSION}`;
 const CACHE_PREFIX = "simchat-gallery-shell-";
 
@@ -163,6 +163,10 @@ const MEDIA_TEXT_BRIDGE = "https://ydcfafijktzasrkkxyux.supabase.co/functions/v1
 function mediaTextUrl(url, start, end) {
   const target = new URL(MEDIA_TEXT_BRIDGE + url.pathname);
   if (/-staging\./i.test(url.hostname)) target.searchParams.set("env", "staging");
+  // גרסת העריכה: אותו קובץ נכתב מחדש אחרי סיבוב או חיתוך, והתשובה נשמרת
+  // במטמון לשנה. בלי הגרסה הייתה מוגשת התצוגה שמלפני העריכה.
+  const version = url.searchParams.get("v");
+  if (version) target.searchParams.set("v", version);
   target.searchParams.set("b64", "1");
   target.searchParams.set("range", `bytes=${start}-${end}`);
   return target.href;
