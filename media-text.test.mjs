@@ -176,6 +176,17 @@ test("Service Worker: תמונה של ה-Worker יורדת כטקסט ומוגש
   for (const { href } of requests) assert.match(href, /[?&]b64=1&range=bytes%3D\d+-\d+$/);
 });
 
+test("Service Worker: גרסת העריכה (‎?v=) מגיעה לכתובת החלק, כדי שתצוגה ערוכה לא תוגש מהמטמון הישן", async () => {
+  bucket.put("approved/v/edited.webp", sampleBytes(50), "image/webp");
+  const { listeners, requests } = loadServiceWorker(realServer);
+  for (const query of ["", "?v=rev1", "?v=rev2"]) {
+    const response = await dispatch(listeners, imageRequest(`${API}/media/approved/v/edited.webp${query}`));
+    assert.equal(response.status, 200);
+  }
+  assert.deepEqual(requests.map(({ href }) => new URL(href).searchParams.get("v")), [null, "rev1", "rev2"]);
+  assert.equal(new Set(requests.map(({ href }) => href)).size, 3, "כל גרסה היא כתובת אחרת");
+});
+
 test("Service Worker: בקשת Range של נגן הווידאו מקבלת 206 מחלק אחד", async () => {
   const bytes = sampleBytes(STEP * 3);
   bucket.put("approved/e/clip.mp4", bytes, "video/mp4");
