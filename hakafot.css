@@ -87,12 +87,13 @@ body .brand-title,
   --hero-w: min(100vw, var(--page-max));
   --hero-h: clamp(520px, calc(100svh - var(--header-h) - 190px), 660px);
   --ring-cx: 50%;
-  --ring-cy: 44%;
+  /* התמונה הקדמית עוברת מתחת לשורת הכפתורים ואינה נוגעת בה */
+  --ring-cy: 45.5%;
   --ring-rx: 41%;
-  --ring-ry: 36%;
+  --ring-ry: 40.5%;
   --rx: calc(var(--hero-w) * .41);
-  --ry: calc(var(--hero-h) * .36);
-  --tile-w: clamp(140px, min(14.5vw, var(--hero-h) * .31), 214px);
+  --ry: calc(var(--hero-h) * .405);
+  --tile-w: clamp(128px, min(13vw, var(--hero-h) * .27), 196px);
   position: relative;
   isolation: isolate;
   inline-size: var(--hero-w);
@@ -131,6 +132,27 @@ body .brand-title,
   pointer-events: none;
 }
 .hakafa:has(.hakafa-threads[data-ready])::before { opacity: 0; }
+/* מסך רחב מרוחב הדף: הקווים והמדף נמוגים בקצוות ולא נחתכים באמצע הרקע */
+@media (min-width: 1681px) {
+  .hakafa-threads,
+  .hakafa::before {
+    --edges: linear-gradient(90deg, transparent, #000 150px calc(100% - 150px), transparent);
+  }
+  .hakafa-threads {
+    -webkit-mask-image: var(--edges);
+    mask-image: var(--edges);
+  }
+  .hakafa::before {
+    -webkit-mask-image: var(--edges), linear-gradient(transparent 6%, rgb(0 0 0 / .35) 40%, #000 82%);
+    mask-image: var(--edges), linear-gradient(transparent 6%, rgb(0 0 0 / .35) 40%, #000 82%);
+    -webkit-mask-composite: source-in;
+    mask-composite: intersect;
+  }
+  .collections-deck:not([data-expanded="true"]) #folderList {
+    -webkit-mask-image: linear-gradient(90deg, transparent, #000 calc(var(--gutter) - 4px) calc(100% - var(--gutter) + 4px), transparent);
+    mask-image: linear-gradient(90deg, transparent, #000 calc(var(--gutter) - 4px) calc(100% - var(--gutter) + 4px), transparent);
+  }
+}
 
 .hakafa-orbit,
 .hero-mosaic,
@@ -224,7 +246,7 @@ body .brand-title,
   inline-size: min(92vw, 760px);
   margin-inline: auto;
   text-align: center;
-  translate: 0 -52%;
+  translate: 0 -58%;
   pointer-events: none;
 }
 .entry-top :is(button, a) { pointer-events: auto; }
@@ -317,7 +339,7 @@ body .entry-title {
   border-radius: 50%;
   background-color: var(--thread);
 }
-.quick-chip > svg { display: none; }
+.quick-chip > :is(svg, i) { display: none; }
 .quick-chip:hover { border-color: var(--thread); background-color: color-mix(in srgb, var(--thread) 16%, var(--surface)); }
 
 /* שולי המעגל: הנתונים מימין, עצירת התנועה משמאל */
@@ -373,19 +395,23 @@ html[data-motion="calm"] .motion-pause { display: none; }
 
 @media (max-width: 767px) {
   .hakafa {
-    --hero-h: clamp(560px, calc(100svh - var(--header-h) - 170px), 640px);
+    --hero-h: clamp(616px, calc(100svh - var(--header-h) - 170px), 640px);
     --ring-cy: 38%;
     --ring-rx: 84%;
-    --ring-ry: 39%;
+    --ring-ry: 43.5%;
     --rx: calc(var(--hero-w) * .84);
-    --ry: calc(var(--hero-h) * .39);
-    --tile-w: 160px;
+    --ry: calc(var(--hero-h) * .435);
+    --tile-w: 144px;
   }
   .palette-trigger { display: none; }
-  .entry-top { gap: 12px; }
+  .entry-top { gap: 12px; translate: 0 -59%; }
   .entry-lede { max-inline-size: 30ch; font-size: var(--t-body); }
   .entry-door.btn { min-block-size: 48px; }
   .quick-chip, .motion-toggle { min-block-size: 44px; padding-inline: 12px; }
+  .entry-quick { gap: 5px; }
+  .quick-chip { gap: 7px; padding-inline: 10px; }
+  /* קווי המעגל עוברים מאחורי המספרים ולא דרכם */
+  .entry-facts { border-radius: 12px; background: var(--bg); box-shadow: 0 0 10px 8px var(--bg); }
   .entry-facts { gap: 14px; }
   .entry-facts dd { font-size: 1.125rem; }
 }
@@ -792,8 +818,23 @@ body:has(#bulkSelectionBar:not(.hidden)) .dock { translate: 0 140%; visibility: 
 }
 #photosGrid .gallery-caption > .gallery-date-group::after { display: none; }
 #photosGrid .gallery-caption > .gallery-date-group ~ :is(.gallery-actions, .arrange-controls) { margin-block-start: auto; }
-@container gallery-card (max-width: 169px) {
-  #photosGrid .gallery-caption > .gallery-date-group { display: none; }
+/* כרטיס צר: אין מקום בין שני הכפתורים שלמעלה, והתווית יורדת לתחתית — תמיד בשלמותה */
+@container gallery-card (max-width: 229px) {
+  #photosGrid .gallery-card .gallery-caption:has(> .gallery-date-group:not([hidden])) { inset-block-start: auto; }
+  #photosGrid .gallery-caption > .gallery-date-group { max-width: 100%; margin-block: 0 4px; padding-inline: 9px; }
+}
+/* למנהל עם עכבר: פעולות הכרטיס נסתרות עד הריחוף, והתווית יושבת במקומן ועולה כשהן מופיעות */
+@media (hover: hover) {
+  #photosGrid .gallery-caption > .gallery-date-group { transition: translate var(--dur-2) var(--ease-out); }
+  @container gallery-card (max-width: 229px) {
+    #photosGrid .gallery-card:not(:hover):not(:focus-within):not(.is-arranging) .gallery-caption:has(> .gallery-actions) > .gallery-date-group { translate: 0 34px; }
+  }
+}
+@container gallery-card (max-width: 129px) {
+  #photosGrid .gallery-caption > .gallery-date-group { padding: 3px 7px; font-size: var(--t-micro); }
+}
+@container gallery-card (max-width: 95px) {
+  #photosGrid .gallery-caption > .gallery-date-group:not([hidden]) { display: none; }
 }
 #photosGrid .gallery-caption :is(.gallery-actions, .arrange-controls) {
   width: fit-content;
@@ -838,6 +879,33 @@ button:has(> .drive-button-label)[title^="נשמר"] { box-shadow: inset 0 0 0 2
 }
 @media (pointer: coarse) {
   button:has(> .drive-button-label) { inline-size: 44px; min-height: 44px; }
+  /* במסך מגע הכפתורים גלויים על כל תמונה: שטח המגע נשאר 44px, אבל מה שנראה הוא
+     עיגול קטן ושקוף־למחצה כמו הלב, ולא כפתור לבן שמסתיר את התמונה */
+  #photosGrid .gallery-card > button:has(> .drive-button-label) {
+    --drive-ring: transparent;
+    inset-block-start: 0;
+    inset-inline-start: 0;
+    border: 0;
+    background: radial-gradient(circle, rgb(12 6 16 / .62) 0 14px, var(--drive-ring) 14.5px 16px, transparent 16.5px);
+    box-shadow: none;
+  }
+  #photosGrid .gallery-card > button:has(> .drive-button-label)[title^="נשמר"] { --drive-ring: var(--success); }
+  #photosGrid .gallery-caption .gallery-actions {
+    position: relative;
+    isolation: isolate;
+    margin-block-end: -6px;
+    background: none;
+    color: #fff;
+  }
+  #photosGrid .gallery-caption .gallery-actions::before {
+    content: "";
+    position: absolute;
+    inset: 6px 2px;
+    z-index: -1;
+    border-radius: var(--r-pill);
+    background: rgb(12 6 16 / .62);
+  }
+  #photosGrid .gallery-caption .gallery-actions button { background: none; color: inherit; }
 }
 
 /* --- 8. התצוגה המלאה: פס השכנות והמעבר מהכרטיס ------------------------------ */

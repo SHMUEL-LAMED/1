@@ -50,7 +50,7 @@ window.CLOUD_BACKGROUND_JOBS = true;
 // גרסת האתר, כפי שהיא מצורפת לכל דיווח שגיאה. אין לקוד גישה ל-git, ולכן
 // הערך חייב להיות זהה ל-CACHE_VERSION שב-sw.js ולעלות יחד איתו בכל פריסה;
 // error-monitor.test.mjs נועל את ההתאמה בין השניים.
-const SITE_VERSION = 'v96';
+const SITE_VERSION = 'v97';
 window.SITE_VERSION = SITE_VERSION;
 
 // מודולים שנקודות הכניסה שלהם נמצאות כולן מאחורי פעולה מפורשת של המשתמש
@@ -409,6 +409,18 @@ window.closeFloatingProfile = function(event) {
     setFloatingProfileOpen(false, event);
 };
 
+// סגירה ב-Escape, בלחיצה מחוץ לפאנל או כשנפתח חלון: הפאנל צף מעל החלונות,
+// ולכן פאנל שנשאר פתוח היה מכסה אותם. פוקוס שהיה בתוכו חוזר לכפתור הפרופיל.
+window.dismissFloatingProfile = function() {
+    const panel = document.getElementById('floatingProfilePanel');
+    if (!panel?.classList.contains('active')) return;
+    if (panel.contains(document.activeElement)) document.getElementById('floatingProfileButton')?.focus({ preventScroll: true });
+    setFloatingProfileOpen(false);
+};
+document.addEventListener('pointerdown', event => {
+    if (!event.target.closest?.('#floatingProfilePanel, #floatingProfileButton')) window.dismissFloatingProfile();
+});
+
 // נשמר לתאימות עם קריאות ישנות, אך כפתור הפרופיל עצמו משתמש בפתיחה מפורשת.
 window.toggleFloatingProfile = function(event) {
     const panel = document.getElementById('floatingProfilePanel');
@@ -440,6 +452,7 @@ window.openManagementFromProfile = function() {
 function openModal(id) {
     const m = document.getElementById(id);
     if (!m) return;
+    window.dismissFloatingProfile();
     // פתיחה חוזרת של חלון שכבר פתוח (עמוד האירוע מצויר מחדש אחרי מעקב או
     // עריכה) אינה מחליפה את מי שפתח אותו בכפתור שבתוך החלון — אחרת הסגירה
     // הייתה מחזירה את הפוקוס לכפתור נסתר במקום לכרטיס שבגלריה.
@@ -1734,6 +1747,8 @@ function initArchiveExperience() {
         root.style.setProperty('--scroll', ratio.toFixed(4));
         // הכותרת הצפה מתעבה ומקבלת צל כשיש תוכן שגולל מתחתיה (ראו styles.css).
         root.toggleAttribute('data-scrolled', window.scrollY > 12);
+        // באמצע הדפדוף: הודעת העדכונים מפנה את המסך לתמונות (ראו styles.css).
+        root.toggleAttribute('data-browsing', window.scrollY > window.innerHeight * .6);
         // אחרי כשני מסכים של גלילה (gallery-navigation.js).
         backToTop?.classList.toggle('is-visible', backToTopVisible(window.scrollY, window.innerHeight));
     };

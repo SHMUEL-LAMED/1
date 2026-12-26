@@ -914,20 +914,33 @@ body textarea {
   line-height: var(--lh-body);
   resize: vertical;
 }
+/* בחירת קובץ: מסגרת מקווקוות כמו אזורי הגרירה (גם כאן אפשר לשחרר קובץ), והכפתור
+   בתוכה בצבע ההדגשה */
 body input[type="file"] {
-  padding-block: 8px;
+  min-block-size: 60px;
+  padding: 10px;
+  border: 1.5px dashed var(--line-input);
+  background-color: var(--surface-2);
+  color: var(--ink-2);
+  font-size: var(--t-small);
+  line-height: 38px;
   cursor: pointer;
 }
+body input[type="file"]:hover { border-color: var(--accent); background-color: var(--accent-tint-1); }
 body input[type="file"]::file-selector-button {
-  margin-inline-end: 10px;
-  padding: 4px 12px;
-  border: 1px solid var(--line-strong);
-  border-radius: var(--r-sm);
-  background: var(--surface-2);
-  color: var(--ink-1);
-  font: 600 var(--t-small) var(--font-sans);
+  block-size: 38px;
+  margin-inline-end: 12px;
+  padding: 0 18px;
+  border: 0;
+  border-radius: var(--r-pill);
+  background: var(--accent);
+  color: var(--on-accent);
+  font: 600 var(--t-small)/38px var(--font-sans);
   cursor: pointer;
 }
+/* שדה שמוסתר מאחורי כפתור או אזור גרירה נשאר בגודל נקודה: ברוחב מלא הוא האריך
+   את הדף והזיז אותו הצידה */
+body input.sr-only { inline-size: 1px; min-block-size: 0; block-size: 1px; padding: 0; border: 0; }
 /* החץ יושב בקצה הסוף (שמאל ב-RTL), ולכן הריווח הרחב בצד הסוף */
 body select {
   padding-inline-end: 36px;
@@ -944,6 +957,7 @@ body select option { background-color: var(--surface-raised); color: var(--ink-1
 
 body input::placeholder,
 body textarea::placeholder { color: var(--ink-3); opacity: 1; }
+body input:placeholder-shown { text-overflow: ellipsis; }
 
 body input:is([type="text"], [type="search"], [type="email"], [type="url"], [type="date"],
               [type="number"], [type="password"], [type="tel"], [type="file"]):hover,
@@ -1545,6 +1559,8 @@ body .admin-menu-search input:focus { min-block-size: 34px; }
   color: var(--ink-1);
   font: 500 var(--t-num-xl)/1 var(--font-serif);
   font-variant-numeric: tabular-nums;
+  text-align: right;
+  white-space: nowrap;
   unicode-bidi: plaintext;
 }
 .admin-stat span:not(.admin-stat-icon) {
@@ -1871,6 +1887,8 @@ html[data-api-environment="staging"] .env-ribbon {
   /* התווית נחתכת חזותית בלבד; role=status נשאר נגיש */
   .header-status { gap: 0; font-size: 0; line-height: 0; }
   .header-status::before { margin-inline: 6px; }
+  /* נקודה ירוקה בלי מילים אינה אומרת כלום; שאר המצבים נשארים */
+  .header-status[data-state="online"] { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
   .theme-toggle {
     min-inline-size: var(--control-touch);
     min-block-size: var(--control-touch);
@@ -1966,16 +1984,16 @@ html[data-api-environment="staging"] .env-ribbon {
   inset-inline: 0;
   z-index: 200;
   display: flex;
-  align-items: flex-start;
-  gap: 10px;
+  align-items: center;
+  gap: 12px;
   inline-size: max-content;
-  max-inline-size: calc(100vw - 32px);
+  max-inline-size: min(560px, calc(100vw - 32px));
   margin-inline: auto;
-  padding: 12px 16px;
+  padding-block: 9px;
+  padding-inline: 10px 20px;
   overflow: hidden;
   border: 1px solid var(--line-strong);
-  border-inline-start: 3px solid var(--toast-line);
-  border-radius: var(--r-md);
+  border-radius: 24px;
   background-color: var(--surface-raised);
   color: var(--ink-1);
   box-shadow: var(--shadow-2);
@@ -1997,7 +2015,7 @@ html[data-api-environment="staging"] .env-ribbon {
 #customAlert::after {
   content: "";
   position: absolute;
-  inset-inline: 0;
+  inset-inline: 24px;
   inset-block-end: 0;
   block-size: 2px;
   background: var(--toast-line);
@@ -2005,13 +2023,17 @@ html[data-api-environment="staging"] .env-ribbon {
   transform: scaleX(0);
   transform-origin: right;
 }
+/* בתצוגה המלאה ההודעה למעלה: למטה היא כיסתה את הכיתוב ואת פס התמונות */
+body:has(#lightboxModal:not(.hidden)) #customAlert { inset-block: 76px auto; }
 #customAlert.is-visible::after { animation: toast-timer 5.5s linear both; }
 #customAlertIcon {
   display: grid;
   flex: none;
   place-items: center;
-  inline-size: 24px;
-  block-size: 24px;
+  inline-size: 32px;
+  block-size: 32px;
+  border-radius: 50%;
+  background-color: var(--toast-tint);
   color: var(--toast-line);
 }
 #customAlertMessage {
@@ -2762,6 +2784,9 @@ body textarea.conversation-textarea:focus { border: 0; box-shadow: none; backgro
   cursor: pointer;
   transition: background-color var(--dur-1) var(--ease-out), opacity var(--dur-1) var(--ease-out);
 }
+/* הסמל לבדו (השם ב-aria-label), וחץ השליחה פונה עם כיוון הכתיבה */
+.conversation-send-button > span { display: none; }
+.conversation-send-button > svg { transform: scaleX(-1); }
 .conversation-send-button:hover { background-color: var(--accent-strong); }
 .conversation-send-button:active { background-color: var(--accent-press); transform: translateY(1px); }
 .conversation-send-button:disabled { opacity: .45; cursor: not-allowed; }
@@ -3049,6 +3074,8 @@ body.gallery-locked #emptyState {
   transition: color var(--dur-1) var(--ease-out), background-color var(--dur-1) var(--ease-out);
 }
 .gallery-timeline-month:hover { color: var(--ink-1); background-color: var(--surface-2); }
+/* הרשימה נגללת, ולכן מסגרת הפוקוס בפנים: בחוץ היא נחתכה בשני הצדדים */
+.gallery-timeline-month:focus-visible { box-shadow: inset 0 0 0 2px var(--accent); }
 .gallery-timeline-month[aria-current="true"] {
   color: var(--accent-ink);
   font-weight: 600;
@@ -3709,11 +3736,28 @@ body.gallery-locked #folderContext { display: none; }
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
-  padding: 6px;
+  padding: 7px;
+}
+/* הגלולה עצמה, ומאחוריה רקע אטום עד הכותרת: בלעדיו מציץ בין השתיים פס של
+   תמונות חתוכות */
+.gallery-toolbar::before,
+.gallery-toolbar::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
   border: 1px solid var(--line);
   border-radius: var(--r-xl);
   background-color: var(--surface-raised);
   box-shadow: var(--shadow-2), inset 0 1px 0 var(--highlight);
+  pointer-events: none;
+}
+.gallery-toolbar::before {
+  inset: -9px -2px 50%;
+  border: 0;
+  border-radius: 0;
+  background-color: var(--bg);
+  box-shadow: none;
 }
 .toolbar-main {
   display: flex;
@@ -4495,7 +4539,7 @@ body .filter-field select { inline-size: 100%; }
   --play-size: 56px;
   grid-template-columns: repeat(auto-fill, minmax(var(--card-min), 1fr));
   align-items: start;
-  gap: calc(var(--grid-gap) + 8px) var(--grid-gap);
+  gap: var(--grid-gap);
 }
 #photosGrid[data-density="compact"] {
   --card-min: 172px;
@@ -5336,9 +5380,40 @@ body .filter-field select { inline-size: 100%; }
 @media (min-width: 1100px) {
   .new-updates-banner { margin-inline-start: var(--gutter); }
 }
+/* יש מקום ליד הסרגל הצף: הבאנר יושב באותה שורה ובאותו גובה, ואינו מכסה כלום.
+   למנהלים יש בסרגל כפתור נוסף, ולכן הסף שלהם רחב יותר. */
+@media (min-width: 1440px) {
+  .new-updates-banner {
+    inset-block-end: calc(12px + env(safe-area-inset-bottom, 0px));
+    min-block-size: 68px;
+    border-radius: 24px;
+    gap: 8px;
+    padding-inline: 14px 6px;
+  }
+  .new-updates-copy { inline-size: 116px; }
+}
+@media (min-width: 1360px) {
+  body:has(.dock [data-admin-profile-launcher].hidden) .new-updates-banner {
+    inset-block-end: calc(12px + env(safe-area-inset-bottom, 0px));
+    min-block-size: 68px;
+    border-radius: 24px;
+    gap: 8px;
+    padding-inline: 14px 6px;
+  }
+  body:has(.dock [data-admin-profile-launcher].hidden) .new-updates-copy { inline-size: 116px; }
+}
+/* באמצע הדפדוף ההודעה מפנה את המסך לתמונות, וחוזרת עם החזרה לראש הדף. כך גם
+   כשמופיעה הודעה קופצת באותו מקום. */
+.new-updates-banner { transition: opacity var(--dur-2) var(--ease-out), visibility 0s; }
+html[data-browsing] .new-updates-banner,
+body:has(#customAlert.is-visible) .new-updates-banner {
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity var(--dur-2) var(--ease-out), visibility 0s var(--dur-2);
+}
 /* כשהבאנר פתוח על כל רוחב המסך, הכפתורים הצפים עולים מעליו */
 @media (max-width: 767px) {
-  html:has(.new-updates-banner:not(.hidden)) { --dock-lift: 148px; }
+  html:not([data-browsing]):has(.new-updates-banner:not(.hidden)) { --dock-lift: 148px; }
 }
 @media (max-width: 767px) {
   .new-updates-banner {
@@ -5366,11 +5441,9 @@ body .filter-field select { inline-size: 100%; }
     backdrop-filter: none;
     gap: 8px;
     padding: 0;
-    border: 0;
-    border-radius: 0;
-    background-color: transparent;
-    box-shadow: none;
   }
+  .gallery-toolbar::before,
+  .gallery-toolbar::after { content: none; }
   /* תפריט החיפוש פתוח: הסרגל עולה מעל הכרטיסים (כפתורי הבחירה בהם ב-z 30) */
   .gallery-toolbar.has-open-search {
     position: relative;
@@ -5435,17 +5508,18 @@ body .filter-field select { inline-size: 100%; }
     position: sticky;
     inset-block-start: 0;
     z-index: 2;
-    padding-block: 0 10px;
+    padding-block: 18px 8px;
     padding-inline: 20px 12px;
     background-color: var(--surface-raised);
   }
   .filter-sheet-grip {
+    position: absolute;
+    inset-block-start: 8px;
+    inset-inline: 0;
     display: block;
-    flex: 1 1 100%;
     inline-size: 36px;
-    max-inline-size: 36px;
     block-size: 4px;
-    margin: 8px auto 4px;
+    margin-inline: auto;
     border-radius: var(--r-pill);
     background-color: var(--line-strong);
   }
@@ -6173,6 +6247,8 @@ html.filter-sheet-open :is(.gallery-timeline, .back-to-top, #newUpdatesBanner, .
     flex-wrap: nowrap;
     justify-content: space-between;
     gap: 4px;
+    margin: -4px;
+    padding: 4px;
     overflow-x: auto;
     scrollbar-width: none;
   }
@@ -6185,7 +6261,24 @@ html.filter-sheet-open :is(.gallery-timeline, .back-to-top, #newUpdatesBanner, .
     inline-size: var(--control-touch);
     padding-inline: 0;
   }
-  #lightboxModal .lightbox-close { margin-inline-start: 0; }
+  /* הסגירה בפינה העליונה, כמו בכל אפליקציית תמונות; כך שאר הכלים נכנסים בשורה */
+  #lightboxModal .lightbox-actions > .lightbox-close {
+    position: fixed;
+    inset-block-start: max(10px, env(safe-area-inset-top));
+    inset-inline-end: 10px;
+    z-index: 5;
+    margin: 0;
+    background-color: rgb(12 6 16 / .72);
+  }
+  /* אין כיתוב: בלי מסגרת ריקה, רק כפתורי העריכה של המנהל */
+  .lightbox-caption-empty { display: none; }
+  .lightbox-description:has(.lightbox-caption-empty:not([hidden])) {
+    justify-content: center;
+    padding: 0;
+    border-color: transparent;
+    background: none;
+  }
+  .lightbox-description:has(.lightbox-caption-empty:not([hidden])) > .lightbox-description-body { display: none; }
   .lightbox-stage { padding: 8px; }
   .lightbox-nav { inline-size: var(--control-touch); block-size: var(--control-touch); }
   .lightbox-nav-prev { inset-inline-start: 8px; }
