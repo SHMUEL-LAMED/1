@@ -1945,8 +1945,8 @@ window._doRenderFolders = function() {
 
         const folderLabel = folderId === 'all' ? 'כל הארכיון' : window.escapeHtml(folder.name);
         const folderMeta = folderId === 'all'
-            ? 'כל התמונות והסרטונים במקום אחד'
-            : (folder.eventDate ? window.escapeHtml(folderEventDateLabel(folder)) : 'אוסף מהגלריה');
+            ? 'כל התמונות והסרטונים'
+            : (folder.eventDate ? window.escapeHtml(folderEventDateLabel(folder)) : '');
         const folderIcon = folderId === 'all' ? 'layout-grid' : window.safeIconName(folder.icon);
         // תמונת השער שמנהל בחר, מעל הסמל; בלעדיה (או כשנמחקה) — הסמל כמו היום.
         const coverHtml = folderId === 'all' ? '' : folderCoverHtml(folder);
@@ -1964,7 +1964,7 @@ window._doRenderFolders = function() {
                     <span class="collection-card-icon${coverHtml ? ' has-cover' : ''}" aria-hidden="true"><i data-lucide="${folderIcon}" class="w-5 h-5"></i>${coverHtml}${autoHtml}</span>
                     <span class="collection-card-content">
                         <strong class="collection-card-title">${folderLabel}</strong>
-                        <span class="collection-card-meta">${folderMeta}</span>
+                        ${folderMeta ? `<span class="collection-card-meta">${folderMeta}</span>` : ''}
                     </span>
                     <span class="folder-count collection-card-count"><strong>${count}</strong><small>פריטים</small></span>
                     ${newBadge}
@@ -4672,7 +4672,8 @@ document.addEventListener('keydown', e => {
         return;
     }
     const drawer = document.getElementById('adminDrawer');
-    if (drawer?.classList.contains('translate-x-0')) window.toggleAdminDrawer();
+    if (drawer?.classList.contains('translate-x-0')) { window.toggleAdminDrawer(); return; }
+    window.dismissFloatingProfile?.();
 });
 
 // --- 9. חיפוש AI לפי תיאור חזותי ---

@@ -41,6 +41,37 @@ test.describe('המעגל', () => {
         expect(await placements(page)).toEqual(calm);
     });
 
+    for (const [width, height] of [[1440, 900], [1366, 768], [390, 844]]) {
+        test(`התמונות שבמעגל אינן נוגעות בכפתורים (${width}×${height})`, async ({ page, worker }) => {
+            await page.setViewportSize({ width, height });
+            // בתנועה רגועה המעגל פתוח מההתחלה; אחרת התמונות יוצאות מהמרכז בכניסה.
+            await page.addInitScript(() => localStorage.setItem('simchat-motion', 'calm'));
+            await openGallery(page, worker);
+            await expect.poll(async () => (await placements(page)).every(Boolean)).toBe(true);
+            // גרירה מעבירה תמונה אחרי תמונה מקדימה, ושם היא הכי גדולה וקרובה לכפתורים.
+            const touching = () => page.evaluate(() => {
+                const boxes = selector => [...document.querySelectorAll(selector)].map(node => node.getBoundingClientRect());
+                const chips = boxes('.entry-quick > *');
+                return boxes('#heroMosaic > span').filter(tile => chips.some(chip =>
+                    tile.left < chip.right && tile.right > chip.left && tile.top < chip.bottom && tile.bottom > chip.top)).length;
+            });
+            const hero = await page.locator('.hakafa').boundingBox();
+            const y = hero.y + hero.height * .5;
+            const overlaps = [];
+            const before = await placements(page);
+            await page.mouse.move(width * .1, y);
+            await page.mouse.down();
+            for (let step = 1; step <= 24; step += 1) {
+                await page.mouse.move(width * (.1 + step / 30), y);
+                await page.evaluate(() => new Promise(requestAnimationFrame));
+                overlaps.push(await touching());
+            }
+            await page.mouse.up();
+            expect(await placements(page)).not.toEqual(before);
+            expect(overlaps.filter(Boolean)).toEqual([]);
+        });
+    }
+
     test('גרירה מסובבת ואינה פותחת תמונה, ולחיצה פותחת את התמונות שבמעגל', async ({ page, worker }) => {
         await page.emulateMedia({ reducedMotion: 'reduce' });
         await openGallery(page, worker);
@@ -176,6 +207,31 @@ test('מדף האירועים נפרס לכל האירועים ומתכווץ, �
     expect(await hidden()).toBe(true);
 });
 
+test('פאנל הפרופיל נסגר ב-Escape, בלחיצה מחוץ לו וכשנפתח חלון, והפוקוס חוזר לכפתור', async ({ page, worker }) => {
+    await openGallery(page, worker);
+    const button = page.locator('#floatingProfileButton');
+    const panel = page.locator('#floatingProfilePanel');
+    const open = async () => {
+        await button.click();
+        await expect(panel).toHaveClass(/\bactive\b/);
+    };
+
+    await open();
+    await panel.getByRole('button').first().focus();
+    await page.keyboard.press('Escape');
+    await expect(panel).not.toHaveClass(/\bactive\b/);
+    await expect(button).toBeFocused();
+
+    await open();
+    await page.locator('.brand-title').click();
+    await expect(panel).not.toHaveClass(/\bactive\b/);
+
+    await open();
+    await page.evaluate(() => window.openPeopleDirectory());
+    await expect(page.locator('#peopleDirectoryModal')).toBeVisible();
+    await expect(panel).not.toHaveClass(/\bactive\b/);
+});
+
 test.describe('טלפון', () => {
     test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
 
@@ -195,10 +251,26 @@ test.describe('טלפון', () => {
         expect(await small(palette(page).locator('button, [role="option"]'))).toEqual([]);
         await palette(page).getByRole('button', { name: 'סגירת החיפוש המהיר' }).click();
 
+        // תווית החודש בשלמותה ובתוך הכרטיס, בכל צפיפות.
+        for (const density of ['comfortable', 'compact']) {
+            await page.evaluate(value => window.setGalleryDensity(value), density);
+            const label = page.locator('#photosGrid .gallery-date-group:not([hidden])').first();
+            await expect(label).toBeVisible();
+            expect(await label.evaluate(node => {
+                const card = node.closest('.gallery-card').getBoundingClientRect();
+                const box = node.getBoundingClientRect();
+                return { cut: node.scrollWidth > node.clientWidth, inside: box.left >= card.left && box.right <= card.right && box.bottom <= card.bottom };
+            })).toEqual({ cut: false, inside: true });
+        }
+
         await cards(page).first().locator('.gallery-media').click();
         const strip = page.getByRole('group', { name: 'פריטים סמוכים' });
         await expect(strip).toBeVisible();
         expect(await small(strip.getByRole('button'))).toEqual([]);
         expect(await wide()).toBeLessThanOrEqual(0);
+        // כל הכלים בשורה אחת בתוך המסך, והסגירה למעלה.
+        expect(await page.locator('.lightbox-actions button:visible').evaluateAll(nodes => nodes
+            .map(node => node.getBoundingClientRect()).filter(box => box.left < 0 || box.right > innerWidth).length)).toBe(0);
+        expect((await page.locator('#lightboxModal .lightbox-close').boundingBox()).y).toBeLessThan(60);
     });
 });

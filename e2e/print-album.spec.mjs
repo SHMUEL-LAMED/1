@@ -140,7 +140,8 @@ test('אלבום של התיקייה הפעילה בגלריה נטען דרך l
     await page.goto('/');
     await page.locator('#folderList .collection-card-main', { hasText: 'טיולים וסיורים' }).click();
     await expect(page.locator('#photosGrid .gallery-card').first()).toBeVisible();
-    expect(await page.evaluate(() => window.state.imagesHasMore)).toBe(true);
+    // הכרטיס שנראה עוד יכול להיות מהתצוגה הקודמת: מחכים למנה של התיקייה.
+    await expect.poll(() => page.evaluate(() => window.state.imagesHasMore)).toBe(true);
 
     await openEventPage(page, 'טיולים וסיורים');
     await page.locator('#eventPageModal').getByRole('button', { name: 'אלבום להדפסה' }).click();

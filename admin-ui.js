@@ -520,6 +520,22 @@ function refreshAdminNavBadges() {
 }
 window.refreshAdminNavBadges = refreshAdminNavBadges;
 
+// התפריט נגלל (בטלפון לרוחב, במחשב לגובה): הלשונית של המסך הפתוח תמיד נראית.
+function revealActiveNavItem() {
+    const nav = document.querySelector('.admin-nav');
+    const item = nav?.querySelector('.admin-nav-item.is-active');
+    if (!item) return;
+    const outer = nav.getBoundingClientRect();
+    const inner = item.getBoundingClientRect();
+    const sideways = nav.scrollWidth > nav.clientWidth;
+    if (!sideways && inner.top >= outer.top && inner.bottom <= outer.bottom) return;
+    nav.scrollBy({
+        left: sideways ? inner.left + inner.width / 2 - outer.left - outer.width / 2 : 0,
+        top: sideways ? 0 : inner.top + inner.height / 2 - outer.top - outer.height / 2,
+        behavior: 'smooth'
+    });
+}
+
 function setActiveView(view) {
     activeViewId = view.id;
 
@@ -533,6 +549,7 @@ function setActiveView(view) {
         button.classList.toggle('is-active', active);
         if (active) button.setAttribute('aria-current', 'page'); else button.removeAttribute('aria-current');
     });
+    revealActiveNavItem();
 
     setText('adminViewTitle', view.title);
     setText('adminViewDescription', view.description);

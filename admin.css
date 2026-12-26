@@ -536,6 +536,8 @@ html[data-page="admin"] body { font-size: var(--t-body); }
   align-items: end;
   gap: 14px;
 }
+/* שדות בשורה מיושרים לתחתית (תוויות בגובה שונה); רשימות בחירה — לכותרת שלהן */
+.admin-form-grid:has(> .admin-choice-group) { align-items: start; }
 .admin-action-row { display: flex; flex-wrap: wrap; gap: 8px; }
 .admin-action-row > * { flex: 1 1 160px; }
 
@@ -1017,6 +1019,8 @@ body .invite-created-row input { flex: 1 1 240px; min-inline-size: 0; direction:
   background-color: var(--surface-raised);
   box-shadow: inset 0 1px 0 var(--highlight), var(--shadow-2);
 }
+/* דביק רק כשיש בחירה; בלעדיה הוא היה מכסה את הרשימה בלי סיבה */
+#view-users:not(:has(.user-bulk-checkbox:checked)) .users-bulk-bar { position: static; box-shadow: none; }
 .users-bulk-count { flex: 1 1 140px; margin: 0; color: var(--ink-1); font: 600 var(--t-small)/var(--lh-small) var(--font-sans); font-variant-numeric: tabular-nums; }
 .users-bulk-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .users-bulk-controls > select { min-block-size: var(--control-sm); font-size: var(--t-small); }

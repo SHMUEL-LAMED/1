@@ -170,11 +170,14 @@ test.describe('בטלפון (390px)', () => {
         const metrics = await page.evaluate(() => {
             const rect = selector => document.querySelector(selector).getBoundingClientRect();
             const titleNode = document.querySelector('#lightboxTitle');
-            const buttons = [...document.querySelectorAll('#lightboxModal .lightbox-bar button')]
+            const buttons = [...document.querySelectorAll('#lightboxModal .lightbox-bar button:not(.lightbox-close)')]
                 .filter(node => node.getBoundingClientRect().width > 0)
                 .map(node => node.getBoundingClientRect());
             return {
                 bar: rect('#lightboxModal .lightbox-bar'),
+                close: rect('#lightboxModal .lightbox-close'),
+                previous: rect('#lightboxModal .lightbox-nav-prev'),
+                next: rect('#lightboxModal .lightbox-nav-next'),
                 title: rect('#lightboxTitle'),
                 details: rect('#lightboxDetails'),
                 titleClipped: titleNode.scrollWidth > titleNode.clientWidth + 1,
@@ -200,6 +203,11 @@ test.describe('בטלפון (390px)', () => {
             expect(box.width).toBeGreaterThanOrEqual(40);
             expect(box.top).toBeGreaterThanOrEqual(metrics.details.bottom - 0.5);
         }
+        // הסגירה לבדה בפינה העליונה, בתוך המסך, ואינה נוגעת בחיצי המעבר.
+        expect(metrics.close.top).toBeLessThan(60);
+        expect(metrics.close.left).toBeGreaterThanOrEqual(0);
+        expect(metrics.close.width).toBeGreaterThanOrEqual(44);
+        for (const arrow of [metrics.previous, metrics.next]) expect(arrow.top).toBeGreaterThan(metrics.close.bottom);
 
         // סדר ה-DOM, ולכן סדר המיקוד, לא השתנה: מהמצגת ועד הסגירה.
         const order = await page.locator('#lightboxModal .lightbox-bar button').evaluateAll(nodes => nodes
