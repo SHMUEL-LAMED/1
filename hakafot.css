@@ -1,0 +1,1312 @@
+/* ==========================================================================
+   גלריית שמחת התורה — "ההקפות": דף הגלריה
+   --------------------------------------------------------------------------
+   הרעיון: המעגל. התמונות מקיפות את שם הגלריה כמו הקפה, על צמות של ארבעה
+   חוטים — תכלת, ארגמן, תולעת שני ושש — ומהם נגזרים הצבעים בכל האתר.
+
+   נטען אחרי styles.css (האסימונים והרכיבים המשותפים) ולפני Tailwind. כאן:
+   המעגל, מדף האירועים, הסרגל הצף, לוח הפקודות, הכרטיסים, פס התמונות
+   שבתצוגה המלאה, השער והפתיח; ובסוף — הלוגו שמעל התמונה ויוצר הסרטונים.
+
+   תנועה: כל תנועה מתמשכת או גדולה יושבת בבלוק "התנועה" שבסוף, בתנאי
+   html[data-motion="full"] ובלי בקשת המערכת להפחית תנועה. בלעדיה הכול
+   עומד במקומו הסופי, ודבר אינו נעלם.
+   ========================================================================== */
+
+/* --- 1. משתנים של הדף --------------------------------------------------- */
+:root { --dock-space: 0px; --dock-lift: 0px; }
+html:not([data-page="admin"]) { --dock-space: 84px; }
+@media (max-width: 1099px) {
+  html:not([data-page="admin"]) { --dock-lift: 76px; }
+}
+[data-thread="tekhelet"] { --thread: var(--tekhelet); }
+[data-thread="argaman"] { --thread: var(--argaman); }
+[data-thread="shani"] { --thread: var(--shani); }
+
+/* הרקע: אריג אלכסוני דק מאוד, שנראה רק בשוליים */
+#bg-container {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  background:
+    repeating-linear-gradient(45deg, var(--tekhelet) 0 1px, transparent 1px 22px),
+    repeating-linear-gradient(-45deg, var(--argaman) 0 1px, transparent 1px 22px);
+  opacity: .055;
+  -webkit-mask-image: radial-gradient(120% 90% at 50% 40%, transparent 35%, #000);
+  mask-image: radial-gradient(120% 90% at 50% 40%, transparent 35%, #000);
+  pointer-events: none;
+}
+
+/* --- 2. הכותרת העליונה --------------------------------------------------- */
+/* הטשטוש על פסאודו-אלמנט: על הכותרת עצמה הוא היה כולא את החלונות הקבועים שבה */
+.site-header { border-block-end-color: transparent; background-color: transparent; }
+.site-header::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background-color: color-mix(in srgb, var(--bg) 84%, transparent);
+  -webkit-backdrop-filter: blur(16px) saturate(1.3);
+  backdrop-filter: blur(16px) saturate(1.3);
+}
+.brand-mark {
+  inline-size: 26px;
+  block-size: 26px;
+  border-radius: 50%;
+  background: conic-gradient(var(--tekhelet) 0 25%, var(--argaman) 0 50%, var(--shani) 0 75%, var(--ink-1) 0);
+  -webkit-mask: radial-gradient(circle, transparent 7px, #000 7.5px 8.7px, transparent 9.2px 10.2px, #000 10.7px);
+  mask: radial-gradient(circle, transparent 7px, #000 7.5px 8.7px, transparent 9.2px 10.2px, #000 10.7px);
+  rotate: 0deg;
+  transition: rotate 900ms var(--ease-swing);
+}
+.brand-lockup:hover .brand-mark { rotate: 180deg; }
+body .brand-title,
+.brand-title { font-weight: 700; font-stretch: 80%; }
+.palette-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-block-size: var(--control);
+  padding-inline: 14px 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-pill);
+  background-color: var(--surface);
+  color: var(--ink-2);
+  font: 500 var(--t-small)/1 var(--font-sans);
+  cursor: pointer;
+  transition: border-color var(--dur-2) var(--ease-out), color var(--dur-2) var(--ease-out);
+}
+.palette-trigger > svg { color: var(--accent-ink); }
+.palette-trigger:hover { border-color: var(--line-accent); color: var(--ink-1); }
+
+/* --- 3. המעגל (.hakafa) --------------------------------------------------- */
+/* כל תמונה יושבת על אליפסה; hakafa-orbit.js מסובב אותן לפי אותה נוסחה ואותם
+   --ring-*. --rx ו---ry הם אותם רדיוסים באורך. התמונות שמאחור עוברות מתחת לכותרת (z-index לפי
+   הסינוס); הטקסט והכפתורים תמיד למעלה, כדי שאף תמונה לא תסתיר אותם. */
+.hakafa {
+  --hero-w: min(100vw, var(--page-max));
+  --hero-h: clamp(520px, calc(100svh - var(--header-h) - 190px), 660px);
+  --ring-cx: 50%;
+  --ring-cy: 44%;
+  --ring-rx: 41%;
+  --ring-ry: 36%;
+  --rx: calc(var(--hero-w) * .41);
+  --ry: calc(var(--hero-h) * .36);
+  --tile-w: clamp(140px, min(14.5vw, var(--hero-h) * .31), 214px);
+  position: relative;
+  isolation: isolate;
+  inline-size: var(--hero-w);
+  block-size: var(--hero-h);
+  margin-inline: calc((100% - var(--hero-w)) / 2);
+  overflow: clip;
+}
+.hakafa-threads {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  inline-size: 100%;
+  block-size: 100%;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 900ms var(--ease-out);
+}
+.hakafa-threads[data-ready] { opacity: 1; }
+/* בלי WebGL: אותם מעגלים כקווים דקים */
+.hakafa::before {
+  --ring: calc(var(--rx) * 1.36) calc(var(--ry) * 1.36) at var(--ring-cx) var(--ring-cy);
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  background:
+    radial-gradient(var(--ring), transparent 54.4%, var(--tekhelet) 54.6% 54.8%, transparent 55%),
+    radial-gradient(var(--ring), transparent 63.3%, var(--argaman) 63.5% 63.7%, transparent 63.9%),
+    radial-gradient(var(--ring), transparent 72.9%, var(--tekhelet) 73.1% 73.4%, transparent 73.6%),
+    radial-gradient(var(--ring), transparent 81.4%, var(--shani) 81.6% 81.8%, transparent 82%),
+    radial-gradient(var(--ring), transparent 90.4%, var(--argaman) 90.6% 90.8%, transparent 91%),
+    radial-gradient(var(--ring), transparent 98.9%, var(--ink-2) 99.1% 99.3%, transparent 99.5%);
+  -webkit-mask-image: linear-gradient(transparent 6%, rgb(0 0 0 / .35) 40%, #000 82%);
+  mask-image: linear-gradient(transparent 6%, rgb(0 0 0 / .35) 40%, #000 82%);
+  opacity: .85;
+  pointer-events: none;
+}
+.hakafa:has(.hakafa-threads[data-ready])::before { opacity: 0; }
+
+.hakafa-orbit,
+.hero-mosaic,
+.hakafa-ghosts { position: absolute; inset: 0; }
+.hakafa-orbit { cursor: grab; touch-action: pan-y; user-select: none; }
+.hakafa[data-dragging] .hakafa-orbit { cursor: grabbing; }
+.hakafa-ghosts { pointer-events: none; }
+.hero-mosaic > span,
+.hakafa-ghosts > i {
+  /* הראשונה עומדת מלפנים, במרכז */
+  --a: calc(.25turn + var(--tile-index, 0) * 1turn / var(--tile-count, 7));
+  --front: calc(.5 + .5 * sin(var(--a)));
+  position: absolute;
+  inset-block-start: var(--ring-cy);
+  left: var(--ring-cx);
+  z-index: calc(10 + 9 * sin(var(--a)));
+  inline-size: var(--tile-w);
+  aspect-ratio: 4 / 3;
+  transform:
+    translate(calc(cos(var(--a)) * var(--rx) - 50%), calc(sin(var(--a)) * var(--ry) - 50%))
+    perspective(900px)
+    rotateY(calc(cos(var(--a)) * -34deg))
+    rotateZ(calc(cos(var(--a)) * -2.5deg))
+    scale(calc(.46 + .54 * var(--front)));
+  border-radius: 12px;
+}
+.hakafa-ghosts > i {
+  border: 1px dashed var(--line-strong);
+  background-color: color-mix(in srgb, var(--surface-2) 70%, transparent);
+}
+.hakafa-ghosts > :nth-child(2) { --tile-index: 1; }
+.hakafa-ghosts > :nth-child(3) { --tile-index: 2; }
+.hakafa-ghosts > :nth-child(4) { --tile-index: 3; }
+.hakafa-ghosts > :nth-child(5) { --tile-index: 4; }
+.hakafa-ghosts > :nth-child(6) { --tile-index: 5; }
+.hakafa-ghosts > :nth-child(7) { --tile-index: 6; }
+.hakafa-orbit:has(.hero-mosaic > span) .hakafa-ghosts { display: none; }
+.hero-mosaic > span {
+  overflow: hidden;
+  background-color: var(--surface-3);
+  box-shadow: 0 0 0 4px var(--frame), 0 22px 44px -18px rgb(6 1 8 / .75);
+  --frame: color-mix(in srgb, var(--surface) 88%, var(--ink-1));
+  cursor: pointer;
+  /* כל תמונה בשכבה משלה: הסיבוב (hakafa-orbit.js) אינו מצייר את הדף מחדש */
+  will-change: transform;
+}
+/* עומק: ככל שהתמונה מאחור, צבע הרקע מכסה אותה */
+.hero-mosaic > span::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background-color: var(--bg);
+  opacity: calc(.72 * (1 - var(--front)));
+  pointer-events: none;
+}
+.hakafa[data-dragging] .hero-mosaic > span { cursor: grabbing; }
+.hero-mosaic > span img {
+  display: block;
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: cover;
+  -webkit-user-drag: none;
+  transition: scale 500ms var(--ease-swing);
+}
+@media (hover: hover) {
+  .hero-mosaic > span:hover img { scale: 1.09; }
+}
+/* החלפת תמונה אקראית (hero-mosaic.js): החדשה נכנסת בדעיכה מעל הישנה. */
+.hero-mosaic > span img.hero-tile-incoming {
+  position: absolute;
+  inset: 0;
+  animation: fade-only 900ms var(--ease-out) both;
+}
+/* דפדפן בלי sin/cos ב-CSS: שורת תמונות מתחת לכותרת */
+@supports not (width: calc(1px * cos(1rad))) {
+  .hakafa-ghosts { display: none; }
+  .hero-mosaic { display: flex; align-items: flex-end; justify-content: center; gap: 10px; padding-block-end: 70px; }
+  .hero-mosaic > span { position: relative; inset: auto; z-index: auto; flex: none; transform: none; opacity: 1; }
+}
+
+/* הכותרת והפעולות, במרכז המעגל. הגרירה עוברת דרכן אל המעגל שמתחת. */
+.entry-top {
+  position: absolute;
+  inset-inline: 0;
+  inset-block-start: var(--ring-cy);
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  inline-size: min(92vw, 760px);
+  margin-inline: auto;
+  text-align: center;
+  translate: 0 -52%;
+  pointer-events: none;
+}
+.entry-top :is(button, a) { pointer-events: auto; }
+body .entry-title {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  margin: 0;
+  color: var(--ink-1);
+  font-family: var(--font-serif);
+  line-height: 1;
+}
+.entry-title-small {
+  color: var(--ink-2);
+  font: 600 clamp(1.05rem, 1.7vw, 1.5rem)/1.2 var(--font-serif);
+  font-stretch: 75%;
+}
+.entry-title-big {
+  font-size: clamp(3.7rem, min(9.6vw, var(--hero-h) * .205), 8.4rem);
+  font-weight: 740;
+  font-stretch: 74%;
+  line-height: 1.02;
+  text-shadow: 0 0 34px var(--bg), 0 0 12px var(--bg);
+  white-space: nowrap;
+}
+.kinetic-word { display: inline-block; }
+.kinetic-letter {
+  display: inline-block;
+  font-weight: calc(740 + 160 * var(--near, 0));
+  text-align: center;
+  transform: translateY(calc(var(--near, 0) * -.05em));
+}
+.entry-lede {
+  max-inline-size: 46ch;
+  margin: 0;
+  color: var(--ink-1);
+  font-size: var(--t-body-lg);
+  line-height: 1.5;
+  text-shadow: 0 0 14px var(--bg), 0 0 6px var(--bg);
+  text-wrap: balance;
+}
+.entry-cta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  margin-block-start: 4px;
+}
+.entry-search {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  min-block-size: 52px;
+  min-inline-size: min(330px, 84vw);
+  padding-inline: 20px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-pill);
+  background-color: var(--surface-raised);
+  color: var(--ink-2);
+  font: 500 var(--t-body)/1 var(--font-sans);
+  text-align: start;
+  box-shadow: var(--shadow-2);
+  cursor: text;
+  transition: border-color var(--dur-2) var(--ease-out), color var(--dur-2) var(--ease-out), box-shadow var(--dur-2) var(--ease-out);
+}
+.entry-search > svg { color: var(--accent-ink); }
+.entry-search:hover { border-color: var(--accent); color: var(--ink-1); box-shadow: 0 0 0 5px var(--accent-tint-2), var(--shadow-2); }
+.entry-door.btn { min-block-size: 52px; padding-inline: 24px; border-radius: var(--r-pill); }
+.entry-quick { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+.quick-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-block-size: 40px;
+  padding-inline: 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-pill);
+  background-color: color-mix(in srgb, var(--surface) 88%, transparent);
+  color: var(--ink-1);
+  font: 600 var(--t-small)/1 var(--font-sans);
+  cursor: pointer;
+  transition: border-color var(--dur-2) var(--ease-out), background-color var(--dur-2) var(--ease-out);
+}
+.quick-chip::before {
+  content: "";
+  flex: none;
+  inline-size: 9px;
+  block-size: 9px;
+  border-radius: 50%;
+  background-color: var(--thread);
+}
+.quick-chip > svg { display: none; }
+.quick-chip:hover { border-color: var(--thread); background-color: color-mix(in srgb, var(--thread) 16%, var(--surface)); }
+
+/* שולי המעגל: הנתונים מימין, עצירת התנועה משמאל */
+.hakafa-foot {
+  position: absolute;
+  inset-inline: var(--gutter);
+  inset-block-end: 14px;
+  z-index: 20;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+  pointer-events: none;
+}
+.hakafa-foot > * { pointer-events: auto; }
+.entry-facts { display: flex; gap: 22px; margin: 0; }
+.entry-facts .stat-chip {
+  display: flex;
+  flex-direction: column-reverse;
+  gap: 2px;
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+}
+.entry-facts dt { color: var(--ink-2); font: 500 var(--t-small)/1.2 var(--font-sans); }
+.entry-facts dd {
+  margin: 0;
+  color: var(--ink-1);
+  font: 700 1.375rem/1.1 var(--font-serif);
+  font-stretch: 80%;
+  font-variant-numeric: tabular-nums;
+}
+.motion-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-block-size: 40px;
+  padding-inline: 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-pill);
+  background-color: var(--surface);
+  color: var(--ink-2);
+  font: 600 var(--t-small)/1 var(--font-sans);
+  cursor: pointer;
+}
+.motion-toggle:hover { border-color: var(--line-strong); color: var(--ink-1); }
+html:not([data-motion="calm"]) .motion-play,
+html[data-motion="calm"] .motion-pause { display: none; }
+@media (prefers-reduced-motion: reduce) {
+  .motion-toggle { display: none; }
+}
+
+@media (max-width: 767px) {
+  .hakafa {
+    --hero-h: clamp(560px, calc(100svh - var(--header-h) - 170px), 640px);
+    --ring-cy: 38%;
+    --ring-rx: 84%;
+    --ring-ry: 39%;
+    --rx: calc(var(--hero-w) * .84);
+    --ry: calc(var(--hero-h) * .39);
+    --tile-w: 160px;
+  }
+  .palette-trigger { display: none; }
+  .entry-top { gap: 12px; }
+  .entry-lede { max-inline-size: 30ch; font-size: var(--t-body); }
+  .entry-door.btn { min-block-size: 48px; }
+  .quick-chip, .motion-toggle { min-block-size: 44px; padding-inline: 12px; }
+  .entry-facts { gap: 14px; }
+  .entry-facts dd { font-size: 1.125rem; }
+}
+
+/* --- 4. מדף האירועים (.collections-deck) ---------------------------------- */
+.folder-panel { display: flex; flex-direction: column; gap: 14px; min-inline-size: 0; }
+.collections-deck { scroll-margin-top: calc(var(--header-h) + 16px); }
+.collections-header { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 18px; }
+.collections-heading { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; margin-inline-end: auto; }
+body .collections-title {
+  margin: 0;
+  color: var(--ink-1);
+  font: 700 clamp(1.6rem, 2.4vw, 2.25rem)/1.15 var(--font-serif);
+  font-stretch: 78%;
+}
+.collections-summary { display: flex; gap: 12px; color: var(--ink-3); font-size: var(--t-small); }
+.collections-stat { display: inline-flex; align-items: baseline; gap: 4px; }
+.collections-stat strong { color: var(--ink-1); font-variant-numeric: tabular-nums; }
+.event-finder {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  inline-size: min(260px, 100%);
+  min-block-size: var(--control);
+  padding-inline: 14px 6px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-pill);
+  background-color: var(--surface);
+  color: var(--ink-3);
+}
+.event-finder:focus-within { border-color: var(--accent); box-shadow: 0 0 0 4px var(--accent-tint-2); }
+.event-finder svg { flex: none; inline-size: 18px; block-size: 18px; }
+body .event-finder input {
+  inline-size: 100%;
+  min-inline-size: 0;
+  min-block-size: calc(var(--control) - 2px);
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  color: var(--ink-1);
+  font: 500 var(--t-small)/1.3 var(--font-sans);
+  outline: none;
+}
+.folder-photographer { display: flex; align-items: center; gap: 8px; color: var(--ink-2); font: 600 var(--t-small)/1 var(--font-sans); }
+.shelf-controls { display: flex; align-items: center; gap: 6px; }
+.shelf-arrow {
+  display: grid;
+  place-items: center;
+  inline-size: var(--control);
+  block-size: var(--control);
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  background-color: var(--surface);
+  color: var(--ink-1);
+  cursor: pointer;
+  transition: background-color var(--dur-2) var(--ease-out), color var(--dur-2) var(--ease-out), opacity var(--dur-2) var(--ease-out);
+}
+.shelf-arrow:hover { background-color: var(--accent); color: var(--on-accent); }
+.shelf-arrow[aria-disabled="true"] { opacity: .38; pointer-events: none; }
+.collections-deck:not([data-overflow]) .shelf-arrow,
+.collections-deck[data-expanded="true"] .shelf-arrow { display: none; }
+.collections-deck:not([data-overflow]):not([data-expanded="true"]) .shelf-expand { display: none; }
+#eventMatches { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 6px; }
+#eventMatches button {
+  min-block-size: 44px;
+  padding: 10px 14px;
+  border-radius: var(--r-md);
+  background: var(--surface-2);
+  color: var(--ink-1);
+  font-weight: 600;
+  text-align: start;
+}
+#eventMatches button:hover { background: var(--accent-tint-2); color: var(--accent-ink); }
+#folderList[hidden],
+#eventMatches[hidden] { display: none; }
+
+.collections-grid {
+  display: flex;
+  gap: 14px;
+  margin-inline: calc(var(--gutter) * -1);
+  padding: 8px var(--gutter) 18px;
+  overflow-x: auto;
+  overscroll-behavior-inline: contain;
+  scroll-padding-inline: var(--gutter);
+  scroll-snap-type: x proximity;
+  scrollbar-width: none;
+}
+.collections-grid::-webkit-scrollbar { display: none; }
+.collections-deck[data-expanded="true"] .collections-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  overflow: visible;
+}
+/* כל אירוע הוא יריעה: תמונה, ובלעדיה — בד צבוע באחד מצבעי החוטים */
+.collection-card {
+  --dye: #0D3F73;
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  inline-size: 236px;
+  block-size: 176px;
+  overflow: hidden;
+  border-radius: var(--r-lg);
+  background:
+    repeating-linear-gradient(45deg, rgb(255 255 255 / .07) 0 1px, transparent 1px 9px),
+    repeating-linear-gradient(-45deg, rgb(0 0 0 / .12) 0 1px, transparent 1px 9px),
+    var(--dye);
+  color: #fff;
+  box-shadow: var(--shadow-2);
+  scroll-snap-align: start;
+}
+.collection-card:nth-child(3n + 2) { --dye: #5C1B4D; }
+.collection-card:nth-child(3n) { --dye: #86182F; }
+.collection-card[data-folder-id="all"] { --dye: #2A1636; }
+.collections-deck[data-expanded="true"] .collection-card { inline-size: auto; }
+.collection-card::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / .14);
+  pointer-events: none;
+}
+.collection-card.is-active::after { box-shadow: inset 0 0 0 3px var(--accent), inset 0 0 0 5px rgb(12 5 16 / .7); }
+.collection-card:has(.collection-card-main:focus-visible) { box-shadow: var(--focus-ring); }
+.collection-card-main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: flex-end;
+  min-block-size: 0;
+  padding: 12px 14px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.collection-card-main:focus-visible { box-shadow: none; }
+.collection-card-icon { position: absolute; inset: 0; z-index: -1; display: block; overflow: hidden; }
+.collection-card-icon > :is(svg, i[data-lucide]) {
+  position: absolute;
+  inset-block-start: 16px;
+  inset-inline-end: 16px;
+  inline-size: 74px;
+  block-size: 74px;
+  opacity: .2;
+  stroke-width: 1;
+}
+.collection-card-icon:has(> img) > :is(svg, i[data-lucide]) { display: none; }
+.collection-card-cover,
+.collection-card-auto,
+.folder-preview,
+.folder-preview img { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; object-fit: cover; }
+.collection-card-icon > img { transition: scale 700ms var(--ease-swing); }
+@media (hover: hover) {
+  .collection-card:hover .collection-card-icon > img { scale: 1.08; }
+}
+.collection-card-icon::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(rgb(14 5 18 / .28), transparent 34%, rgb(14 5 18 / .86) 92%);
+}
+/* תצוגה מקדימה במעבר עכבר (folder-preview.js) */
+.folder-preview { overflow: hidden; pointer-events: none; }
+.folder-preview img { opacity: 0; transition: opacity var(--dur-4) var(--ease-out); }
+.folder-preview img.is-current { opacity: 1; }
+.collection-card-content { display: flex; flex-direction: column; gap: 2px; max-inline-size: 100%; min-inline-size: 0; }
+.collection-card-title {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  color: #fff;
+  font: 700 1.1875rem/1.18 var(--font-serif);
+  font-stretch: 84%;
+  overflow-wrap: anywhere;
+}
+.collection-card-meta { overflow: hidden; color: #EADFF0; font: 500 var(--t-micro)/1.4 var(--font-sans); text-overflow: ellipsis; white-space: nowrap; }
+.collection-card-count {
+  position: absolute;
+  inset-block-start: 12px;
+  inset-inline-start: 12px;
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+  padding: 4px 9px;
+  border-radius: var(--r-pill);
+  background-color: rgb(14 5 18 / .66);
+  color: #fff;
+  font: 500 var(--t-micro)/1.2 var(--font-sans);
+}
+.collection-card-count strong { font-weight: 700; font-variant-numeric: tabular-nums; }
+.collection-card .new-since-badge { position: absolute; inset-block-start: 42px; inset-inline-start: 12px; pointer-events: none; }
+.collection-card-actions { position: absolute; inset-block-start: 10px; inset-inline-end: 10px; display: flex; gap: 6px; }
+.collection-card-actions:empty { display: none; }
+.folder-card-action {
+  display: grid;
+  place-items: center;
+  inline-size: 34px;
+  block-size: 34px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background-color: rgb(14 5 18 / .66);
+  color: #fff;
+  cursor: pointer;
+}
+.folder-card-action:hover { background-color: #fff; color: #1C0F33; }
+.folder-card-delete:hover { background-color: var(--danger); color: var(--on-status); }
+.collection-card-active-label { display: none; }
+/* תת-תיקיות: שורת שבבים בתחתית היריעה (gallery-folders.js) */
+.collection-card-children { display: flex; gap: 4px; margin: 0; padding: 0 12px 12px; overflow: hidden; list-style: none; }
+.collection-card-children > li { flex: 0 1 auto; min-inline-size: 0; }
+.collection-card-child {
+  max-inline-size: 100%;
+  min-block-size: 28px;
+  padding-inline: 10px;
+  overflow: hidden;
+  border: 0;
+  border-radius: var(--r-pill);
+  background-color: rgb(255 255 255 / .2);
+  color: #fff;
+  font: 600 var(--t-micro)/1 var(--font-sans);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.collection-card-child:hover { background-color: #fff; color: #1C0F33; }
+.collection-card:has(.collection-card-children) .collection-card-main { padding-block-end: 8px; }
+.folder-photographer-empty { align-self: center; margin: 8px 0; color: var(--ink-2); }
+@media (hover: hover) and (pointer: fine) {
+  .collection-card-actions { opacity: 0; transition: opacity var(--dur-2) var(--ease-out); }
+  .collection-card:is(:hover, :focus-within) .collection-card-actions { opacity: 1; }
+}
+@media (max-width: 767px) {
+  .collections-header { gap: 10px; }
+  /* הספירה מתחת לכותרת, כדי ש"הצגת כולם" תישאר באותה שורה */
+  .collections-heading { flex: 1 1 0; flex-direction: column; gap: 0; }
+  .shelf-controls { order: 1; }
+  .event-finder, .folder-photographer { order: 2; }
+  .event-finder { flex: 1 1 100%; inline-size: 100%; min-block-size: 44px; }
+  body .event-finder input { min-block-size: 42px; font-size: 1rem; }
+  .folder-photographer { flex: 1 1 100%; }
+  .folder-photographer .photographer-toggle { flex: 1; }
+  .shelf-arrow { display: none; }
+  .shelf-expand.btn { min-block-size: 44px; }
+  .collections-grid { gap: 10px; }
+  .collection-card { inline-size: 168px; block-size: 148px; }
+  .collections-deck[data-expanded="true"] .collections-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .collection-card-title { font-size: 1rem; }
+  .collection-card-count small,
+  .collection-card-children { display: none; }
+  .folder-card-action { inline-size: 40px; block-size: 40px; }
+}
+
+/* "רק תמונות": המעגל, המדף וציר הזמן יורדים */
+body.archive-wide:not(.gallery-locked) .gallery-layout { grid-template-areas: "stage"; grid-template-columns: minmax(0, 1fr); padding-block-start: 16px; }
+.archive-wide :is(.home-intro, .folder-rail, .gallery-timeline) { display: none; }
+
+/* --- 5. בחירת הצלם: שני כפתורים; לחיצה על הנבחר מבטלת ----------------------- */
+.photographer-toggle { display: grid; grid-template-columns: 1fr 1fr; gap: 2px; min-inline-size: 0; padding: 3px; border-radius: 20px; background-color: var(--surface-2); }
+.photographer-toggle > button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-inline-size: 0;
+  min-block-size: calc(var(--control) - 6px);
+  padding: 3px 12px 3px 5px;
+  border: 0;
+  border-radius: 17px;
+  background: transparent;
+  color: var(--ink-2);
+  font: 600 var(--t-small)/1.1 var(--font-sans);
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color var(--dur-2) var(--ease-out), color var(--dur-2) var(--ease-out);
+}
+.photographer-toggle > button > span:last-child { overflow: hidden; text-overflow: ellipsis; }
+.photographer-toggle > button:hover { color: var(--ink-1); }
+.photographer-initial {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  inline-size: 24px;
+  block-size: 24px;
+  border-radius: 50%;
+  background-color: var(--surface);
+  color: var(--accent-ink);
+  font: 700 .75rem/1 var(--font-sans);
+}
+.photographer-toggle > button[aria-pressed="true"] { background-color: var(--accent); color: var(--on-accent); }
+@media (max-width: 767px) {
+  .photographer-toggle { border-radius: 24px; }
+  .photographer-toggle > button { min-block-size: 40px; border-radius: 20px; }
+}
+
+/* --- 6. הסרגל הצף (.dock) -------------------------------------------------- */
+.dock {
+  position: fixed;
+  inset-inline: 0;
+  inset-block-end: calc(12px + env(safe-area-inset-bottom, 0px));
+  z-index: 38;
+  display: flex;
+  justify-content: center;
+  padding-inline: 10px;
+  pointer-events: none;
+  transition: translate 420ms var(--ease-swing), visibility 0s;
+}
+.dock-track {
+  display: flex;
+  align-items: flex-end;
+  gap: 4px;
+  max-inline-size: 100%;
+  padding: 6px;
+  overflow-x: auto;
+  border: 1px solid var(--line-strong);
+  border-radius: 24px;
+  background-color: var(--surface-raised);
+  box-shadow: var(--shadow-3), inset 0 1px 0 var(--highlight);
+  scrollbar-width: none;
+  pointer-events: auto;
+}
+.dock-track::-webkit-scrollbar { display: none; }
+.dock .toolbar-divider { align-self: center; flex: none; block-size: 32px; margin-inline: 4px; }
+.dock .tool-button {
+  position: relative;
+  flex: none;
+  flex-direction: column;
+  justify-content: center;
+  gap: 5px;
+  min-inline-size: 66px;
+  min-block-size: 54px;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 18px;
+  background-color: transparent;
+  color: var(--ink-2);
+  font: 600 var(--t-micro)/1 var(--font-sans);
+  white-space: nowrap;
+}
+.dock .tool-button > svg { color: var(--ink-1); }
+.dock .tool-button:hover { background-color: color-mix(in srgb, var(--thread, var(--accent)) 16%, transparent); color: var(--ink-1); }
+.dock .tool-button[aria-pressed="true"] { background-color: var(--accent); color: var(--on-accent); }
+.dock .tool-button[aria-pressed="true"] > svg { color: inherit; }
+.dock .dock-palette { background-color: var(--accent); color: var(--on-accent); }
+.dock .dock-palette > svg { color: inherit; }
+.dock .dock-palette:hover { background-color: var(--accent-strong); color: var(--on-accent); }
+/* חלונית של הסרגל העליון או בחירה מרובה פתוחה: הסרגל הצף מפנה לה מקום */
+body:has(.gallery-toolbar:is(.has-open-filters, .has-open-search)) .dock,
+body:has(#bulkSelectionBar:not(.hidden)) .dock { translate: 0 140%; visibility: hidden; transition: translate 260ms var(--ease-out), visibility 0s 260ms; }
+@media (max-width: 1099px) {
+  /* הקצה השמאלי נמוג: יש עוד כלים בגלילה */
+  .dock-track { padding-inline-end: 22px; -webkit-mask-image: linear-gradient(90deg, transparent, #000 26px); mask-image: linear-gradient(90deg, transparent, #000 26px); }
+}
+@media (min-width: 1100px) {
+  .dock-track { overflow: visible; }
+}
+
+/* --- 7. הכרטיסים ברשת: התמונה היא הכרטיס, והפקדים צפים מעליה ---------------- */
+#photosGrid .gallery-card { gap: 0; }
+#photosGrid .gallery-media { border-radius: var(--r-md); }
+#photosGrid .gallery-card::before,
+#photosGrid .gallery-card::after { display: none; }
+/* הברק שזז עם הסמן (--glare-x/y מ-hakafa-ui.js) */
+#photosGrid .gallery-media::after {
+  background-image: radial-gradient(300px circle at var(--glare-x, 50%) var(--glare-y, 20%), rgb(255 255 255 / .26), transparent 62%), var(--media-scrim);
+}
+@media (hover: hover) {
+  #photosGrid .gallery-card:is(:hover, :focus-within) .gallery-media::after { opacity: 1; }
+  #photosGrid .gallery-card:hover { z-index: 2; }
+  #photosGrid .gallery-card:hover .gallery-media { box-shadow: 0 26px 46px -20px rgb(20 5 28 / .7); outline-color: var(--line-accent); }
+}
+#photosGrid .gallery-card .gallery-caption { position: absolute; inset-inline: 6px; inset-block-end: 6px; padding: 0; pointer-events: none; }
+#photosGrid .gallery-caption > :not(.gallery-actions):not(.arrange-controls):not(.gallery-date-group),
+#photosGrid .gallery-card :is(.gallery-number, .gallery-manual-badge, .gallery-view) { display: none; }
+/* "חדש" בפינה העליונה בסוף (בהתחלה יושב כפתור הדרייב), והלב יורד מתחתיו */
+#photosGrid .gallery-card .gallery-new-badge { inset-block-start: 6px; inset-inline-start: auto; inset-inline-end: 6px; }
+#photosGrid .gallery-card:has(.gallery-new-badge) > .gallery-fav:not(.is-stacked) { inset-block-start: 30px; }
+@container gallery-card (max-width: 109px) {
+  #photosGrid .gallery-card:has(.gallery-new-badge) > .gallery-fav:not(.is-stacked) { inset-block-start: 20px; }
+}
+/* תווית החודש (בכרטיס הראשון של כל חודש): שבב באמצע למעלה, בין הדרייב ללב */
+#photosGrid .gallery-card .gallery-caption:has(> .gallery-date-group:not([hidden])) { inset-block-start: 4px; }
+#photosGrid .gallery-caption > .gallery-date-group:not([hidden]) { display: block; }
+#photosGrid .gallery-caption > .gallery-date-group {
+  align-self: center;
+  max-width: calc(100% - 100px);
+  margin: 2px 0 0;
+  padding: 4px 11px;
+  overflow: hidden;
+  border-radius: var(--r-pill);
+  background: var(--surface-raised);
+  font-size: var(--t-small);
+  text-overflow: ellipsis;
+}
+#photosGrid .gallery-caption > .gallery-date-group::after { display: none; }
+#photosGrid .gallery-caption > .gallery-date-group ~ :is(.gallery-actions, .arrange-controls) { margin-block-start: auto; }
+@container gallery-card (max-width: 169px) {
+  #photosGrid .gallery-caption > .gallery-date-group { display: none; }
+}
+#photosGrid .gallery-caption :is(.gallery-actions, .arrange-controls) {
+  width: fit-content;
+  max-width: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-md);
+  background: var(--surface-raised);
+  pointer-events: auto;
+}
+#photosGrid .gallery-actions button { padding-inline: 6px; font-size: 0; gap: 0; }
+#photosGrid .gallery-card.is-arranging .arrange-controls { display: flex; }
+#photosGrid .gallery-card.is-arranging .gallery-actions { display: none; }
+/* שמירה ב-Drive: עיגול עם הסמל; השם המלא ב-aria-label וב-title */
+button > .drive-button-label { display: none; }
+button:has(> .drive-button-label) {
+  inline-size: 36px;
+  min-height: 36px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  background: var(--surface-raised);
+  color: var(--ink-1);
+}
+button:has(> .drive-button-label) svg { width: 16px; height: 16px; flex: none; }
+button:has(> .drive-button-label):is(:hover, :focus-visible) { border-color: var(--accent); }
+button:has(> .drive-button-label)[aria-busy="true"] { cursor: progress; opacity: .75; outline: 2px dotted var(--accent); }
+button:has(> .drive-button-label)[title^="נשמר"] { box-shadow: inset 0 0 0 2px var(--success); }
+#photosGrid .gallery-card > button:has(> .drive-button-label) {
+  position: absolute;
+  inset-block-start: 6px;
+  inset-inline-start: 6px;
+  z-index: 6;
+  margin: 0;
+  background: #fff;
+  box-shadow: 0 1px 5px rgb(0 0 0 / .33);
+}
+@media (hover: hover) {
+  #photosGrid .gallery-card > :is(.gallery-fav, button:has(.drive-button-label)) { transition: opacity var(--dur-2) var(--ease-out); }
+  #photosGrid .gallery-card:not(:hover):not(:focus-within) > :is(.gallery-fav, button:has(.drive-button-label)) { opacity: 0; }
+}
+@media (pointer: coarse) {
+  button:has(> .drive-button-label) { inline-size: 44px; min-height: 44px; }
+}
+
+/* --- 8. התצוגה המלאה: פס השכנות והמעבר מהכרטיס ------------------------------ */
+.filmstrip {
+  display: flex;
+  flex: none;
+  gap: 5px;
+  max-inline-size: min(100%, 860px);
+  margin-inline: auto;
+  padding: 6px 12px max(12px, env(safe-area-inset-bottom, 0px));
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.filmstrip::-webkit-scrollbar { display: none; }
+.filmstrip[hidden] { display: none; }
+.filmstrip-item {
+  position: relative;
+  flex: none;
+  inline-size: 46px;
+  block-size: 56px;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  border-radius: 8px;
+  background-color: var(--cinema-button);
+  opacity: .58;
+  cursor: pointer;
+  transition: inline-size 320ms var(--ease-swing), opacity var(--dur-2) var(--ease-out);
+}
+.filmstrip-item:hover { opacity: 1; }
+.filmstrip-item[aria-current] { inline-size: 78px; opacity: 1; box-shadow: inset 0 0 0 2px var(--cinema-accent); }
+.filmstrip-item img { display: block; inline-size: 100%; block-size: 100%; object-fit: cover; }
+.filmstrip-item[aria-current]::after { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 3px var(--cinema-accent); }
+/* סרטון: משולש ניגון במרכז */
+.filmstrip-item[data-video]::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  margin: auto;
+  inline-size: 13px;
+  block-size: 15px;
+  background-color: #fff;
+  clip-path: polygon(0 0, 100% 50%, 0 100%);
+  filter: drop-shadow(0 0 3px rgb(0 0 0 / .8));
+}
+#lightboxModal.is-slideshow .filmstrip { display: none; }
+@media (max-height: 540px) {
+  .filmstrip { display: none; }
+}
+.morph-ghost {
+  position: fixed;
+  z-index: 60;
+  margin: 0;
+  max-inline-size: none;
+  object-fit: cover;
+  pointer-events: none;
+}
+
+/* --- 9. לוח הפקודות (#commandPaletteModal) ----------------------------------- */
+.palette { align-items: flex-start; }
+.palette-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  inline-size: min(640px, 100%);
+  max-block-size: min(620px, calc(100dvh - 32px));
+  margin-block-start: clamp(0px, 9vh, 96px);
+  overflow: hidden;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-xl);
+  background-color: var(--surface-raised);
+  box-shadow: var(--shadow-3);
+}
+.palette-field { display: flex; align-items: center; gap: 12px; padding: 10px 18px 10px 10px; border-block-end: 1px solid var(--line); }
+.palette-field > svg { flex: none; color: var(--accent-ink); }
+/* ארבעת החוטים, מתחת לשדה */
+.palette-field::after {
+  content: "";
+  position: absolute;
+  inset-inline: 0;
+  inset-block-start: 63px;
+  block-size: 2px;
+  background: linear-gradient(90deg, var(--tekhelet) 0 25%, var(--argaman) 0 50%, var(--shani) 0 75%, var(--ink-1) 0);
+}
+body #paletteInput {
+  flex: 1;
+  min-inline-size: 0;
+  min-block-size: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  color: var(--ink-1);
+  font: 500 1.125rem/1.4 var(--font-sans);
+  outline: none;
+}
+.palette-list { flex: 1; min-block-size: 0; padding: 8px; overflow-y: auto; overscroll-behavior: contain; }
+.palette-group { margin: 10px 12px 4px; color: var(--ink-3); font: 600 var(--t-micro)/1.3 var(--font-sans); }
+.palette-option { display: flex; align-items: center; gap: 12px; min-block-size: 46px; padding: 6px 12px; border-radius: var(--r-md); color: var(--ink-1); cursor: pointer; }
+.palette-option > svg { flex: none; color: var(--ink-3); }
+.palette-option[aria-selected="true"] { background-color: var(--accent-tint-2); }
+.palette-option[aria-selected="true"] > svg { color: var(--accent-ink); }
+.palette-label { flex: 1; min-inline-size: 0; overflow: hidden; font: 600 var(--t-body)/1.35 var(--font-sans); text-overflow: ellipsis; white-space: nowrap; }
+.palette-meta { flex: none; max-inline-size: 45%; overflow: hidden; color: var(--ink-3); font-size: var(--t-small); text-overflow: ellipsis; white-space: nowrap; }
+.palette-hint { display: flex; gap: 18px; margin: 0; padding: 10px 18px; border-block-start: 1px solid var(--line); color: var(--ink-3); font-size: var(--t-micro); }
+@media (hover: none) {
+  .palette-hint { display: none; }
+}
+
+/* --- 10. השער: מעגל שמחכה להיפתח ------------------------------------------- */
+body .gate { max-inline-size: 600px; margin-block: clamp(20px, 7vh, 72px); padding: 0 clamp(18px, 5vw, 44px) 36px; border-radius: var(--r-xl); box-shadow: var(--shadow-3); }
+.gate-rings {
+  align-self: stretch;
+  block-size: 190px;
+  margin-inline: calc(clamp(18px, 5vw, 44px) * -1);
+  overflow: hidden;
+  border-radius: var(--r-xl) var(--r-xl) 0 0;
+  background:
+    radial-gradient(230px 74px at 50% 54%, transparent 57.6%, var(--shani) 58.4% 59.4%, transparent 60.2%),
+    radial-gradient(230px 74px at 50% 54%, transparent 70.6%, var(--tekhelet) 71.4% 72.8%, transparent 73.6%),
+    radial-gradient(230px 74px at 50% 54%, transparent 84.6%, var(--argaman) 85.4% 86.8%, transparent 87.6%),
+    radial-gradient(230px 74px at 50% 54%, transparent 97.6%, var(--ink-2) 98.4% 99.2%, transparent 100%);
+}
+.gate .gate-mark { position: absolute; inset-block-start: 68px; z-index: 2; inline-size: 70px; block-size: 70px; border: 1px solid var(--line-strong); background-color: var(--surface-raised); color: var(--accent-ink); }
+body .gate .gate-title { font-weight: 700; font-size: clamp(1.5rem, 3vw, 2rem); font-stretch: 80%; }
+.gate .gate-login { border-radius: var(--r-pill); }
+
+/* --- 11. הפתיח של הביקור הראשון (first-visit-intro.js) ----------------------- */
+html.intro-open { overflow: hidden; }
+.first-intro {
+  position: fixed;
+  inset: 0;
+  z-index: 400;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  background-color: #150A18;
+  color: #F6F0FF;
+  color-scheme: dark;
+}
+.intro-threads { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; }
+.intro-stage {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 18px;
+  inline-size: min(92vw, 760px);
+  padding: 24px;
+  text-align: center;
+}
+.intro-count {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font: 800 clamp(9rem, 34vw, 22rem)/1 var(--font-serif);
+  font-stretch: 72%;
+  opacity: 0;
+  pointer-events: none;
+}
+body .intro-title { margin: 0; color: inherit; font: 780 clamp(3rem, 10vw, 7.4rem)/1.02 var(--font-serif); font-stretch: 74%; }
+.intro-title small { display: block; margin-block-end: 4px; color: #C9BBD6; font: 600 clamp(1.1rem, 2.2vw, 1.7rem)/1.2 var(--font-serif); }
+.intro-lede { max-inline-size: 38ch; margin: 0; color: #DCD0E6; font-size: var(--t-body-lg); line-height: 1.6; text-wrap: balance; }
+.intro-enter {
+  min-block-size: 56px;
+  margin-block-start: 6px;
+  padding-inline: 38px;
+  border: 0;
+  border-radius: var(--r-pill);
+  background-color: #4DBDFF;
+  color: #06131F;
+  font: 700 1.0625rem/1 var(--font-sans);
+  cursor: pointer;
+}
+.intro-enter:hover { background-color: #7BD0FF; }
+.intro-skip {
+  position: absolute;
+  inset-block-start: 18px;
+  inset-inline-end: 18px;
+  z-index: 2;
+  min-block-size: 44px;
+  padding-inline: 18px;
+  border: 1px solid rgb(246 240 255 / .3);
+  border-radius: var(--r-pill);
+  background: rgb(21 10 24 / .6);
+  color: #F6F0FF;
+  font: 600 var(--t-small)/1 var(--font-sans);
+  cursor: pointer;
+}
+.first-intro button:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
+.first-intro.is-leaving { opacity: 0; pointer-events: none; transition: opacity 200ms linear; }
+
+/* --- 12. מעבר בהיר/כהה: המצב החדש נפרש כעיגול (toggleSiteTheme ב-app.js) ------ */
+html[data-theme-reveal]::view-transition-old(root),
+html[data-theme-reveal]::view-transition-new(root) { animation: none; mix-blend-mode: normal; }
+
+/* --- 13. התנועה ------------------------------------------------------------- */
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes letter-rise { from { opacity: 0; transform: translateY(.6em) rotate(8deg); } }
+  @keyframes letter-sway { 50% { translate: 0 -.045em; } }
+  @keyframes rise-in { from { opacity: 0; transform: translateY(18px); } }
+  @keyframes badge-pop { 0% { transform: scale(0); } 70% { transform: scale(1.25); } }
+  @keyframes sort-glyph-pop { 0% { opacity: 0; transform: scale(.4) rotate(-120deg); } 60% { opacity: 1; transform: scale(1.18) rotate(8deg); } }
+  @keyframes palette-in { from { opacity: 0; transform: translateY(-18px) scale(.94); } }
+  @keyframes thread-draw { from { clip-path: inset(0 0 0 100%); } }
+  @keyframes dive-title { to { opacity: 0; scale: .8; } }
+  @keyframes media-rise { from { opacity: .25; scale: .9; translate: 0 34px; } }
+  @keyframes count-pass { 0% { opacity: 0; transform: scale(.55); } 35%, 60% { opacity: .92; transform: scale(1); } 100% { opacity: 0; transform: scale(1.5); } }
+
+  :root[data-motion="full"] .kinetic-letter {
+    animation:
+      letter-rise 900ms var(--spring) calc(180ms + var(--i) * 55ms) backwards,
+      letter-sway 5.2s ease-in-out calc(1.6s + var(--i) * .22s) infinite;
+    transition: font-weight 160ms linear, transform 260ms var(--ease-out);
+  }
+  /* בלי כרטיס מסך (hakafa-ui.js): האותיות נכנסות ונחות */
+  :root[data-motion="full"] .hakafa[data-economy] .kinetic-letter { animation: letter-rise 900ms var(--spring) calc(180ms + var(--i) * 55ms) backwards; }
+  :root[data-motion="full"] .entry-top > :is(.entry-lede, .entry-cta, .entry-quick) { animation: rise-in 700ms var(--ease-swing) backwards; }
+  :root[data-motion="full"] .entry-lede { animation-delay: 620ms; }
+  :root[data-motion="full"] .entry-cta { animation-delay: 740ms; }
+  :root[data-motion="full"] .entry-quick { animation-delay: 860ms; }
+
+  /* נטייה אחרי הסמן (--tilt-x/y מ-hakafa-ui.js) */
+  @media (hover: hover) and (pointer: fine) {
+    :root[data-motion="full"] #photosGrid .gallery-media {
+      transform: perspective(800px) rotateY(calc(var(--tilt-x, 0) * 13deg)) rotateX(calc(var(--tilt-y, 0) * -13deg));
+      transition: transform 260ms var(--ease-out), box-shadow 260ms var(--ease-out);
+    }
+    :root[data-motion="full"] .collection-card {
+      transform: perspective(700px) rotateY(calc(var(--tilt-x, 0) * 15deg)) rotateX(calc(var(--tilt-y, 0) * -15deg));
+      transition: transform 260ms var(--ease-out);
+    }
+    :root[data-motion="full"] .dock .tool-button {
+      transform: translateY(calc(var(--near, 0) * -9px)) scale(calc(1 + var(--near, 0) * .2));
+      transition: transform 160ms var(--ease-out), background-color var(--dur-2) var(--ease-out);
+    }
+  }
+  :root[data-motion="full"] .dock-track { animation: rise-in 800ms var(--ease-swing) 500ms backwards; }
+
+  /* לוח הפקודות */
+  :root[data-motion="full"] .palette:not(.hidden) .palette-card { animation: palette-in 360ms var(--ease-swing) backwards; }
+  :root[data-motion="full"] .palette:not(.hidden) .palette-field::after { animation: thread-draw 700ms var(--ease-swing) 80ms backwards; }
+
+  .view-field-sort .sort-glyph > * { animation: sort-glyph-pop 460ms var(--spring) both; }
+  .filter-count:not([hidden]) { animation: badge-pop 360ms var(--spring); }
+  .photographer-toggle > button[aria-pressed="true"] .photographer-initial { animation: badge-pop 380ms var(--spring); }
+
+  /* הפתיח */
+  .intro-count.is-counting { animation: count-pass 460ms ease-out both; }
+  .first-intro .intro-stage > * { opacity: 0; }
+  .first-intro.is-revealed .intro-stage > * { opacity: 1; animation: rise-in 800ms var(--ease-swing) backwards; }
+  .first-intro.is-revealed .intro-lede { animation-delay: 160ms; }
+  .first-intro.is-revealed .intro-enter { animation-delay: 300ms; }
+  /* "כניסה": עוברים דרך המעגל, והדף מתגלה בתוכו */
+  .first-intro.is-leaving {
+    opacity: 1;
+    -webkit-mask-image: radial-gradient(circle at center, transparent var(--hole), #000 calc(var(--hole) + 90px));
+    mask-image: radial-gradient(circle at center, transparent var(--hole), #000 calc(var(--hole) + 90px));
+    animation: intro-dive 1050ms cubic-bezier(.6, 0, .3, 1) forwards;
+  }
+  .first-intro.is-leaving .intro-stage { animation: intro-stage-out 600ms ease-in forwards; }
+  @keyframes intro-dive { from { --hole: -90px; } to { --hole: 75vmax; } }
+  @keyframes intro-stage-out { to { opacity: 0; transform: scale(2.2); } }
+
+  /* תנועה שקשורה לגלילה: רק בדפדפן שתומך, והמצב הסופי הוא המצב הרגיל */
+  @supports ((animation-timeline: view()) and (animation-range: entry)) {
+    /* גלילה מהמעגל והלאה: הכותרת נסוגה (המעגל נפתח ב-hakafa-orbit.js) */
+    :root[data-motion="full"] .entry-top { animation: dive-title linear both; animation-timeline: scroll(root); animation-range: 60px 520px; }
+    :root[data-motion="full"] #photosGrid .gallery-media:is(.is-loaded, .has-placeholder) { animation: media-rise linear both; animation-timeline: view(); animation-range: entry 0% entry 75%; }
+  }
+}
+@property --hole { syntax: "<length>"; inherits: true; initial-value: -90px; }
+/* "עצירת התנועה": אותו כלל כמו prefers-reduced-motion שב-styles.css, וגם כאן
+   הוא חייב לגבור על כל אנימציה בכל קובץ. */
+:root[data-motion="calm"] :is(*, *::before, *::after) { animation-duration: .01ms !important; animation-delay: 0s !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
+
+/* --- 14. הדפסה --------------------------------------------------------------- */
+@media print {
+  .hakafa, .folder-rail, .dock, .palette, .first-intro { display: none; }
+}
+
+/* --- 15. הלוגו של הגלריה מעל התמונה והסרטון (ראו syncLightboxBrand ב-gallery.js) */
+.lightbox-brand {
+  --brand-size: 15px;
+  position: absolute;
+  z-index: 4;
+  inset-block-end: clamp(12px, 3vw, 28px);
+  inset-inline-end: clamp(12px, 3vw, 28px);
+  display: inline-flex;
+  align-items: center;
+  gap: calc(var(--brand-size) * .6);
+  opacity: var(--brand-opacity, .82);
+  color: #FFF4DC;
+  font: 700 var(--brand-size)/1 var(--font-sans);
+  text-shadow: 0 2px 10px rgba(0, 0, 0, .6);
+  pointer-events: none;
+  user-select: none;
+}
+.lightbox-brand[hidden] { display: none; }
+.lightbox-brand[data-size="s"] { --brand-size: 12px; }
+.lightbox-brand[data-size="l"] { --brand-size: 19px; }
+.lightbox-brand[data-position="bottom-right"] { inset-inline-end: auto; inset-inline-start: clamp(12px, 3vw, 28px); }
+.lightbox-brand[data-position="top-left"] { inset-block-end: auto; inset-block-start: clamp(12px, 3vw, 28px); }
+.lightbox-brand[data-position="top-right"] { inset-block-end: auto; inset-block-start: clamp(12px, 3vw, 28px); inset-inline-end: auto; inset-inline-start: clamp(12px, 3vw, 28px); }
+.lightbox-brand[data-position="center"] { inset: 50% auto auto 50%; translate: -50% -50%; }
+.lightbox-brand[data-style="badge"] {
+  padding: calc(var(--brand-size) * .5) calc(var(--brand-size) * .9);
+  border: 1px solid rgba(255, 236, 196, .45);
+  border-radius: 999px;
+  background: rgba(10, 12, 26, .48);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+}
+.lightbox-brand-seal {
+  position: relative;
+  flex: none;
+  inline-size: calc(var(--brand-size) * 1.9);
+  block-size: calc(var(--brand-size) * 1.9);
+  border: calc(var(--brand-size) * .11) solid #E2B866;
+  border-radius: 50%;
+  background: rgba(12, 14, 28, .55);
+  box-shadow: inset 0 0 0 calc(var(--brand-size) * .2) rgba(12, 14, 28, .55), inset 0 0 0 calc(var(--brand-size) * .25) rgba(226, 184, 102, .8);
+}
+.lightbox-brand-seal::after {
+  content: "";
+  position: absolute;
+  inset: 32%;
+  background: linear-gradient(135deg, #FBE7B5, #E2B866 45%, #A8742C);
+  rotate: 45deg;
+  border-radius: 1px;
+}
+.lightbox-brand[data-style="text"] .lightbox-brand-seal { display: none; }
+
+
+/* --------------------------------------------------------------------------
+   יוצר הסרטונים (#videoMakerModal)
+   -------------------------------------------------------------------------- */
+.video-maker-card { max-inline-size: min(1100px, 100%); }
+.video-maker-body { display: grid; gap: 14px; overflow: auto; }
+.video-maker-summary {
+  margin: 0;
+  color: var(--ink-2);
+  font: 600 var(--t-small)/1.4 var(--font-sans);
+}
+.video-maker-layout {
+  display: grid;
+  gap: 18px;
+  grid-template-columns: minmax(0, 1fr);
+}
+@media (min-width: 900px) {
+  .video-maker-layout { grid-template-columns: minmax(0, 1.7fr) minmax(260px, 1fr); }
+}
+.video-maker-stage-col { display: grid; gap: 12px; align-content: start; min-inline-size: 0; }
+.video-maker-stage {
+  position: relative;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  background: var(--cinema-bg);
+  box-shadow: var(--shadow-3);
+  min-block-size: 200px;
+}
+.video-maker-stage canvas {
+  display: block;
+  max-inline-size: 100%;
+  max-block-size: min(60vh, 560px);
+  inline-size: auto;
+  block-size: auto;
+}
+.video-maker-stage-empty {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 10px;
+  color: rgba(245, 243, 255, .75);
+  font: 600 var(--t-small)/1.4 var(--font-sans);
+  text-align: center;
+  pointer-events: none;
+  transition: opacity var(--dur-4) var(--ease-out);
+}
+.video-maker-stage-empty :is(i, svg) { color: var(--accent); animation: float-soft 3s ease-in-out infinite; }
+#videoMakerModal:is([data-mode="preview"], [data-mode="recording"]) .video-maker-stage-empty { opacity: 0; }
+#videoMakerModal[data-mode="recording"] .video-maker-stage {
+  box-shadow: var(--shadow-3), 0 0 0 2px rgba(255, 90, 110, .7), 0 0 40px -6px rgba(255, 90, 110, .6);
+}
+#videoMakerModal[data-mode="recording"] .video-maker-stage::after {
+  content: "● מקליט";
+  position: absolute;
+  inset-block-start: 12px;
+  inset-inline-start: 12px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(220, 40, 70, .85);
+  color: #FFFFFF;
+  font: 700 12px/1.2 var(--font-sans);
+  animation: float-soft 1.6s ease-in-out infinite;
+}
+.video-maker-options {
+  display: grid;
+  gap: 12px;
+  align-content: start;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  background: color-mix(in srgb, var(--surface-2) 60%, transparent);
+}
+.video-maker-checks { display: grid; gap: 8px; }
+.video-maker-tempo { color: var(--accent); font-weight: 600; }
+.video-maker-tempo[hidden] { display: none; }
+/* "הסרטונים שלי" מהפרופיל: רק הספרייה והנגן, בלי כלי היצירה. */
+#videoMakerModal[data-library] :is(.video-maker-options, .video-maker-stage, #videoMakerPreviewBtn, #videoMakerCloudBtn) { display: none; }
+#videoMakerModal[data-library] .video-maker-layout { grid-template-columns: minmax(0, 1fr); }
+#profileVideosCount[hidden] { display: none; }
+#profileVideosCount[data-working="1"]::after { content: "…"; }
+.video-maker-options input[type="file"] { inline-size: 100%; color: var(--ink-2); font-size: var(--t-small); }
+.video-maker-result {
+  display: grid;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid var(--line-accent);
+  border-radius: var(--r-lg);
+  background: color-mix(in srgb, var(--accent-tint-1) 80%, transparent);
+  box-shadow: var(--shadow-2);
+}
+
+.video-maker-cloud {
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--line-accent);
+  border-radius: var(--r-lg);
+  background: color-mix(in srgb, var(--accent-tint-1) 60%, transparent);
+}
+.video-maker-cloud h4 { display: flex; align-items: center; gap: 6px; margin: 0; font-weight: 700; }
+.video-maker-cloud-list { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.video-maker-cloud-row { display: flex; align-items: center; gap: 8px; }
+.video-maker-cloud-text { display: grid; flex: 1; min-width: 0; }
+.video-maker-cloud-text strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.video-maker-cloud-row[data-status="failed"] .video-maker-cloud-text span { color: var(--danger, #b42318); }
+.video-maker-result[hidden] { display: none; }
+.video-maker-result video {
+  display: block;
+  inline-size: 100%;
+  max-block-size: 50vh;
+  border-radius: var(--r-md);
+  background: #000;
+}
+.video-maker-result-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+}
+.video-maker-result-row > span { margin-inline-end: auto; color: var(--ink-3); font-size: var(--t-small); }
+.event-video-btn :is(i, svg) { color: var(--accent); }
+#videoMakerStopBtn[hidden] { display: none; }
+
+@keyframes float-soft {
+  0%, 100% { translate: 0 0; }
+  50% { translate: 0 -6px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .video-maker-stage-empty :is(i, svg),
+  #videoMakerModal[data-mode="recording"] .video-maker-stage::after { animation: none !important; }
+}

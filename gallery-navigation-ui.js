@@ -204,7 +204,8 @@ function restoreFocus(saved, { fallbackToAnchor = false } = {}) {
     target?.focus({ preventScroll: true });
 }
 
-function restoreScroll(saved) {
+// מחזיר true כשהיה צריך לגלול.
+function scrollToSaved(saved) {
     const anchorNode = saved.anchor ? cardFor(saved.anchor.mediaId) : null;
     const root = document.documentElement;
     const target = scrollRestoreTarget(saved, {
@@ -212,7 +213,21 @@ function restoreScroll(saved) {
         anchorTop: anchorNode ? layoutTop(anchorNode) : null,
         maxScroll: root.scrollHeight - window.innerHeight
     });
-    if (target !== null) window.scrollTo({ top: target, left: 0, behavior: 'instant' });
+    if (target === null) return false;
+    window.scrollTo({ top: target, left: 0, behavior: 'instant' });
+    return true;
+}
+
+// גלילה חלקה שעוד רצה (הקפיצה אל כותרת האלבום, למי שלחץ "חזור" מהר) מוסיפה
+// בכרום את השארית שלה גם אחרי הקפיצה המיידית, והגלריה נעצרת מאות פיקסלים
+// מהמקום. לכן בודקים שוב בפריימים הבאים, ומתקנים פעם אחת לכל היותר.
+function restoreScroll(saved, checks = 3) {
+    if (!scrollToSaved(saved)) return;
+    const check = left => window.requestAnimationFrame?.(() => {
+        if (!sameView(saved) || scrollToSaved(saved) || left <= 1) return;
+        check(left - 1);
+    });
+    check(checks);
 }
 
 // חלון שנפתח: נרשם המקום. חלון שנסגר: חוזרים אליו — אלא אם הסגירה עצמה

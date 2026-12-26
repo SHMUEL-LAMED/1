@@ -186,7 +186,7 @@ module.exports = {
         }
   },
       fontFamily: {
-        sans: ["Assistant", "system-ui", "-apple-system", "Segoe UI", "sans-serif"]
+        sans: ["IBM Plex Sans Hebrew", "Assistant", "system-ui", "-apple-system", "Segoe UI", "sans-serif"]
       }
     }
   },

@@ -55,9 +55,11 @@ import {
 // הטעינה הראשונה: אילו תמונות יורדות מיד ובעדיפות גבוהה (first-load.js).
 import { aboveFoldCardCount, heroTileLoading, MAX_EAGER_CARDS, WARM_AHEAD_CARDS, WARM_AHEAD_PARALLEL, warmAheadAllowed, firstCardFromViewport, instantPreviewSource } from './first-load.js';
 import {
-    fillHeroTiles, HERO_MOSAIC_LIMIT, HERO_NEXT_STORAGE_KEY, HERO_PREPARE_DELAY_MS, HERO_SWAP_INTERVAL_MS,
+    fillHeroTiles, heroMosaicLimit, HERO_NEXT_STORAGE_KEY, HERO_PREPARE_DELAY_MS, HERO_SWAP_INTERVAL_MS,
     mergeHeroPool, nextHeroSwap, parsePreparedHeroIds, pickRandomHeroItems
 } from './hero-mosaic.js';
+import { morphClose, morphOpen, renderFilmstrip } from './lightbox-filmstrip.js';
+import { motionIsCalm } from './motion.js';
 // זיהוי הכפילויות לפני העלאה (ראו resolveDuplicateMedia).
 import { duplicateLookupHashes, markDuplicates, duplicateLabel } from './users-model.js';
 // תיקיות מקוננות ותמונת שער: העץ, הכרטיסים, פירורי הלחם ותת־התיקיות (gallery-folders.js).
@@ -1635,8 +1637,8 @@ function latestImagesSource() {
     return window.state.latestImages?.length ? window.state.latestImages : (window.state.images || []);
 }
 
-// פסיפס הרגעים בפוסטר הכניסה: חמש תמונות אקראיות מכל מה שנטען בביקור,
-// ואריח אחד מתחלף מדי כמה שניות בתמונה אקראית אחרת (hero-mosaic.js).
+// מעגל התמונות שבראש הדף: תמונות אקראיות מכל מה שנטען בביקור (מספרן לפי
+// רוחב המסך, heroMosaicLimit), ואריח אחד מתחלף מדי כמה שניות בתמונה אקראית אחרת (hero-mosaic.js).
 // האריחים שכבר מוצגים נשמרים בין רינדורים, כדי שהפסיפס לא יהבהב.
 function heroMosaicPool() {
     return mergeHeroPool([
@@ -1645,6 +1647,8 @@ function heroMosaicPool() {
         window.getAllLoadedImages?.() || [],
     ]);
 }
+
+const heroLimit = () => heroMosaicLimit({ width: window.innerWidth, saveData: Boolean(navigator?.connection?.saveData) });
 
 function heroTileUrl(item) {
     return pickCardSource(item, window.safeImageUrl).url || '';
@@ -1665,15 +1669,17 @@ function renderHeroMosaic() {
     const mosaic = document.getElementById('heroMosaic');
     if (!mosaic) return;
     const shown = currentHeroIds(mosaic);
-    const tiles = fillHeroTiles(shown.length ? shown : preparedHeroIds(), heroMosaicPool(), { limit: HERO_MOSAIC_LIMIT, usable: heroTileUsable });
+    const tiles = fillHeroTiles(shown.length ? shown : preparedHeroIds(), heroMosaicPool(), { limit: heroLimit(), usable: heroTileUsable });
     const key = tiles.map(item => window.safeRecordId(item.id)).join('|');
     if (mosaic.dataset.mosaicKey !== key) {
         mosaic.dataset.mosaicKey = key;
-        // הפוסטר תמיד בראש הדף, ולכן האריחים אינם עצלים; הראשון, הגדול, הוא
-        // התמונה הראשונה שהמבקר רואה ויורד בעדיפות גבוהה (first-load.js).
+        // המעגל תמיד בראש הדף, ולכן התמונות אינן עצלות; הראשונה עומדת בחזית
+        // בכניסה ויורדת בעדיפות גבוהה (first-load.js).
         mosaic.innerHTML = tiles.map((item, index) =>
             `<span style="--tile-index:${index}" data-hero-id="${window.escapeHtml(window.safeRecordId(item.id))}">${heroTileImageHtml(item, index)}</span>`
         ).join('');
+        // התמונות מתחלקות במעגל לפי המספר שלהן (hakafot.css).
+        mosaic.style?.setProperty?.('--tile-count', String(tiles.length));
     }
     startHeroMosaicRotation();
     if (tiles.length) scheduleNextHeroMosaic();
@@ -1696,7 +1702,7 @@ function scheduleNextHeroMosaic() {
     const run = () => {
         const mosaic = document.getElementById('heroMosaic');
         if (!mosaic) return;
-        const picked = pickRandomHeroItems(heroMosaicPool(), HERO_MOSAIC_LIMIT, {
+        const picked = pickRandomHeroItems(heroMosaicPool(), heroLimit(), {
             exclude: new Set(currentHeroIds(mosaic)), usable: heroTileUsable
         });
         Promise.all(picked.map(item => new Promise(resolve => {
@@ -1719,9 +1725,15 @@ let heroRotationTimer = null;
 let heroLastSwapSlot = -1;
 let heroSwapBusy = false;
 
-function prefersReducedMotion() {
-    return Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
-}
+const prefersReducedMotion = () => motionIsCalm();
+
+// לחיצה על תמונה במעגל פותחת אותה, והדפדוף הוא בין התמונות שבמעגל.
+window.openHeroTile = function(id) {
+    const mosaic = document.getElementById('heroMosaic');
+    const pool = new Map(heroMosaicPool().map(item => [window.safeRecordId(item.id), item]));
+    const items = mosaic ? currentHeroIds(mosaic).map(heroId => pool.get(heroId)).filter(Boolean) : [];
+    if (items.length) openLightbox(id, items);
+};
 
 function swapHeroTile() {
     const mosaic = document.getElementById('heroMosaic');
@@ -1770,10 +1782,24 @@ function startHeroMosaicRotation() {
     heroRotationTimer?.unref?.();
 }
 
-// „כניסה לארכיון” מוביל ישירות לבחירת האירוע — הצעד הראשון באתר.
+const scrollToElement = target => target?.scrollIntoView({ behavior: prefersReducedMotion() ? 'auto' : 'smooth', block: 'start' });
+
+// „לכל האירועים” מוביל ישירות לבחירת האירוע — הצעד הראשון באתר.
 window.enterArchive = function() {
-    const target = document.querySelector('.collections-deck') || document.getElementById('photosGrid');
-    target?.scrollIntoView({ behavior: 'auto', block: 'start' });
+    scrollToElement(document.querySelector('.collections-deck') || document.getElementById('photosGrid'));
+};
+
+// אל התמונות עצמן: אחרי בחירה בלוח הפקודות או ב"מה חדש".
+window.scrollToGallery = function() {
+    scrollToElement(document.getElementById('galleryStage'));
+};
+
+// „מה חדש”: כל הארכיון, מהחדש לישן, בלי מסננים שנשארו מהחיפוש הקודם.
+window.showLatestMedia = function() {
+    window.clearGalleryFilters();
+    setActiveFolder('all');
+    window.setGallerySort('newest');
+    window.scrollToGallery();
 };
 
 // התאריך שבכותרת האירוע: תאריך האירוע שהוזן, בעברית ובלועזית; בלעדיו —
@@ -1864,7 +1890,7 @@ const focusButton = document.getElementById('archiveFocus');
 focusButton?.addEventListener('click', () => {
     const active = document.body.classList.toggle('archive-wide');
     focusButton.setAttribute('aria-pressed', String(active));
-    focusButton.querySelector('span').textContent = active ? 'חזרה לתיקיות' : 'מצב צפייה רחב';
+    focusButton.querySelector('span').textContent = active ? 'חזרה לאירועים' : 'רק תמונות';
     focusButton.scrollIntoView({ block: 'nearest' });
 });
 
@@ -1924,6 +1950,10 @@ window._doRenderFolders = function() {
         const folderIcon = folderId === 'all' ? 'layout-grid' : window.safeIconName(folder.icon);
         // תמונת השער שמנהל בחר, מעל הסמל; בלעדיה (או כשנמחקה) — הסמל כמו היום.
         const coverHtml = folderId === 'all' ? '' : folderCoverHtml(folder);
+        // בלי תמונת שער: תמונה מהאירוע שכבר נטענה בביקור, באותה תצוגה קטנה
+        // של הכרטיסים. אין כזו — הכרטיס נשאר עם אריג החוטים והסמל.
+        const autoCover = folderId === 'all' || coverHtml ? '' : folderPreviewFrames(folderId)[0]?.url || '';
+        const autoHtml = autoCover ? `<img class="collection-card-auto" src="${window.escapeHtml(autoCover)}" alt="" loading="lazy" decoding="async" onerror="this.remove()">` : '';
         const childrenHtml = folderId === 'all' ? '' : subfolderChipsHtml(folderId);
         // "חדש": בתיקייה יש פריט שנוסף מאז הביקור הקודם; "כל הארכיון" — בכל תיקייה שהיא.
         const isNewFolder = folderId === 'all' ? newSince.count > 0 : folderHasNew(folderId, newSince.folderIds);
@@ -1931,7 +1961,7 @@ window._doRenderFolders = function() {
         folderParts.push(`
             <article class="folder-row collection-card group ${isActive ? 'is-active' : ''}" data-folder-id="${folderId}">
                 <button type="button" onclick="setActiveFolder('${folderId}')" class="folder-button collection-card-main" ${isActive ? 'aria-current="page"' : ''}>
-                    <span class="collection-card-icon${coverHtml ? ' has-cover' : ''}" aria-hidden="true"><i data-lucide="${folderIcon}" class="w-5 h-5"></i>${coverHtml}</span>
+                    <span class="collection-card-icon${coverHtml ? ' has-cover' : ''}" aria-hidden="true"><i data-lucide="${folderIcon}" class="w-5 h-5"></i>${coverHtml}${autoHtml}</span>
                     <span class="collection-card-content">
                         <strong class="collection-card-title">${folderLabel}</strong>
                         <span class="collection-card-meta">${folderMeta}</span>
@@ -3676,8 +3706,26 @@ function openLightbox(imageId, items = null) {
     if (!wasOpen) {
         window.openModal('lightboxModal');
         syncLightboxBrand();
+        if (!prefersReducedMotion()) morphOpen(document.getElementById('lightboxImage'), cardImageOf(imageId));
     }
     return true;
+}
+
+// תמונת הכרטיס של פריט, כשהוא מצויר ברשת — משם התצוגה המלאה נפתחת ולשם
+// היא חוזרת.
+function cardImageOf(id) {
+    return galleryRenderedCards.find(card => card.id === window.safeRecordId(id))?.node?.querySelector?.('img.gallery-card-img') || null;
+}
+
+function syncLightboxFilmstrip() {
+    renderFilmstrip(document.getElementById('lightboxFilmstrip'), currentFilteredImages, window.state.currentLightboxIndex, {
+        idOf: item => window.safeRecordId(item.id),
+        urlOf: heroTileUrl,
+        labelOf: item => String(item.title || mediaAltText(item)),
+        isVideo: item => window.isVideoRecord(item),
+        onSelect: index => { showLightboxIndex(index); slideshowNoteNavigation(); },
+        calm: prefersReducedMotion()
+    });
 }
 
 // הלוגו של הגלריה מעל התצוגה המלאה — אותו לוגו שמצויר בהורדה (brand-mark.js):
@@ -4043,6 +4091,10 @@ async function shareLightboxItem() {
 }
 
 window.closeLightbox = function() {
+    const current = currentFilteredImages[window.state.currentLightboxIndex];
+    if (current && isLightboxOpen() && !isSlideshowActive() && !prefersReducedMotion() && !window.isVideoRecord(current)) {
+        morphClose(document.getElementById('lightboxImage'), cardImageOf(current.id));
+    }
     window.onLightboxClosed();
     const activeVideo = document.getElementById('lightboxVideo');
     releaseLightboxStream();
@@ -4574,6 +4626,7 @@ function updateLightbox(immediate = false) {
     if(lbCounter) lbCounter.innerText = `${window.state.currentLightboxIndex + 1} מתוך ${currentFilteredImages.length}`;
     // הכתובת עוקבת אחרי הפריט המוצג: בפתיחה, בדפדוף ובמצגת.
     syncLightboxHash(img);
+    syncLightboxFilmstrip();
     preloadLightboxNeighbours();
     noteBigScreenSlide(img);
 }

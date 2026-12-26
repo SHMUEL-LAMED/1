@@ -3,8 +3,8 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#121110">
-    <meta name="theme-color" media="(prefers-color-scheme: light)" content="#F6F3ED">
+    <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#150A18">
+    <meta name="theme-color" media="(prefers-color-scheme: light)" content="#F5F6FB">
     <meta name="referrer" content="strict-origin-when-cross-origin">
     <meta name="description" content="גלריית שמחת התורה — הארכיון הדיגיטלי של תמונות וסרטוני הישיבה, מסודר לפי אירועים.">
     <title>גלריית שמחת התורה | הארכיון הדיגיטלי</title>
@@ -18,6 +18,12 @@
                 document.documentElement.dataset.theme = savedTheme === 'light' || savedTheme === 'dark' ? savedTheme : systemTheme;
             } catch (error) {
                 document.documentElement.dataset.theme = 'dark';
+            }
+            // התנועה: "calm" כשהצופה עצר אותה (motion.js) — גם זה לפני הציור הראשון.
+            try {
+                document.documentElement.dataset.motion = localStorage.getItem('simchat-motion') === 'calm' ? 'calm' : 'full';
+            } catch (error) {
+                document.documentElement.dataset.motion = 'full';
             }
         })();
     </script>
@@ -34,14 +40,15 @@
     <!-- הגשר שממנו ה-Service Worker מוריד את התמונות (MEDIA_TEXT_BRIDGE ב-sw.js). -->
     <link rel="preconnect" href="https://ydcfafijktzasrkkxyux.supabase.co" crossorigin>
 
-    <!-- שתי משפחות בלבד: Assistant לטקסט, Frank Ruhl Libre לכותרות ולמספרים. -->
+    <!-- שתי משפחות בלבד: IBM Plex Sans Hebrew לטקסט, ו-Noto Serif Hebrew לכותרות.
+         השנייה גופן משתנה (רוחב ומשקל), ולכן אותיות הכותרת מתעבות ליד הסמן. -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Assistant:wght@400;500;600;700&family=Frank+Ruhl+Libre:wght@400;500;700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Hebrew:wght@400;500;600;700&family=Noto+Serif+Hebrew:wdth,wght@62.5..100,100..900&display=swap" rel="stylesheet">
 
     <link rel="stylesheet" href="./styles.css">
-    <!-- שפת העיצוב "זוהר" (aurora.css): אחרי styles.css ולפני Tailwind. -->
-    <link rel="stylesheet" href="./aurora.css">
+    <!-- שפת העיצוב "ההקפות" (hakafot.css): אחרי styles.css ולפני Tailwind. -->
+    <link rel="stylesheet" href="./hakafot.css">
     <!-- tailwind.generated.css חייב לבוא אחרי styles.css: כך ה-utilities
          (ובראשם hidden) גוברים על כללי הרכיבים. -->
     <link rel="stylesheet" href="./tailwind.generated.css">
@@ -105,19 +112,18 @@
     <link rel="modulepreload" href="./gallery-timeline-ui.js" data-source-preload>
     <link rel="modulepreload" href="./usage-beacon.js" data-source-preload>
     <link rel="modulepreload" href="./gallery-filter-panel.js" data-source-preload>
+    <link rel="modulepreload" href="./motion.js" data-source-preload>
+    <link rel="modulepreload" href="./hakafa-orbit.js" data-source-preload>
+    <link rel="modulepreload" href="./hakafa-ui.js" data-source-preload>
+    <link rel="modulepreload" href="./lightbox-filmstrip.js" data-source-preload>
     <script type="module" src="./app.js"></script>
     <!-- הפתיח: מסך מלא פעם אחת לכל דפדפן — גם לצופים ותיקים בכניסה הבאה שלהם (?intro=1 מציג תמיד). -->
     <script type="module" src="./first-visit-intro.js"></script>
 </head>
 <body class="app-shell min-h-screen flex flex-col">
 
-    <!-- הרקע החי של שפת "זוהר" (aurora.css): הילות אור נעות, רשת דקה וגרעין. -->
-    <div id="bg-container" aria-hidden="true">
-        <span class="aurora-orb"></span>
-        <span class="bg-grid"></span>
-        <span class="bg-grain"></span>
-        <canvas id="ambientCanvas"></canvas>
-    </div>
+    <!-- רקע הדף: אריג דק (hakafot.css). בלי תנועה ובלי ציור ב-JS. -->
+    <div id="bg-container" aria-hidden="true"></div>
     <div class="scroll-progress" aria-hidden="true"></div>
 
     <a href="#galleryStage" class="sr-only focus:not-sr-only skip-link">דילוג לתוכן</a>
@@ -135,6 +141,12 @@
             </div>
 
             <div class="header-actions">
+                <!-- לוח הפקודות (command-palette.js): אירוע, אדם, סינון או פעולה — מכל מקום בדף. -->
+                <button type="button" class="palette-trigger" onclick="openCommandPalette()" aria-haspopup="dialog" aria-keyshortcuts="Control+K" title="חיפוש מהיר ופקודות (Ctrl+K)">
+                    <i data-lucide="search" class="w-4 h-4" aria-hidden="true"></i>
+                    <span>חיפוש מהיר</span>
+                    <kbd aria-hidden="true">Ctrl K</kbd>
+                </button>
                 <div id="headerConnectionStatus" class="header-status" role="status">נדרשת התחברות</div>
                 <button id="themeToggleButton" type="button" onclick="toggleSiteTheme()" class="theme-toggle" aria-label="מעבר למצב בהיר" title="מעבר בין מצב בהיר לכהה">
                     <i id="themeToggleIcon" data-lucide="sun" class="w-4 h-4"></i>
@@ -160,65 +172,77 @@
 
     <main class="gallery-layout page-frame">
 
-        <!-- ---------- רצועת הכניסה ----------
-             עמודת הטקסט (כותרת, פתיח, הכפתור הראשי היחיד בדף ושבבי הנתונים)
-             ולצדה פסיפס הרגעים האחרונים. -->
-        <section class="gallery-hero home-intro" aria-labelledby="homeIntroTitle">
+        <!-- ---------- המעגל: רצועת הכניסה ----------
+             התמונות (#heroMosaic, מ-gallery.js) מקיפות את הכותרת במעגל תלת־ממדי:
+             האחוריות עוברות מאחוריה והקדמיות לפניה. hakafa-orbit.js מסובב אותן,
+             ו-hakafa-threads.js מצייר מאחור שבעה מעגלי חוטים. בלי JS או בלי
+             תנועה ה-CSS לבדו מציב את התמונות על המעגל. -->
+        <section class="gallery-hero home-intro hakafa" aria-labelledby="homeIntroTitle">
+            <canvas id="hakafaThreads" class="hakafa-threads" aria-hidden="true"></canvas>
+            <div class="hakafa-orbit">
+                <!-- מסגרות ריקות על אותו מעגל, עד שהתמונות מגיעות. -->
+                <div class="hakafa-ghosts" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+                <div id="heroMosaic" class="hero-mosaic" aria-hidden="true"></div>
+            </div>
             <div class="entry-top">
-                <div class="entry-identity">
-                    <span class="entry-emblem" aria-hidden="true"><i data-lucide="sparkles" class="w-7 h-7"></i></span>
-                    <div class="entry-naming">
-                        <p class="entry-eyebrow">הארכיון הדיגיטלי של הישיבה</p>
-                        <h2 id="homeIntroTitle" class="entry-title">גלריית <strong>שמחת התורה</strong></h2>
-                        <p class="entry-lede">תמונות וסרטונים מאירועי הישיבה, מסודרים לפי אירוע ותאריך.</p>
-                    </div>
-                </div>
+                <h2 id="homeIntroTitle" class="entry-title"><span class="sr-only">גלריית שמחת התורה</span><span class="entry-title-small" aria-hidden="true">גלריית</span><span class="entry-title-big" aria-hidden="true" data-kinetic>שמחת התורה</span></h2>
+                <p class="entry-lede">תמונות וסרטונים מאירועי הישיבה, מסודרים לפי אירוע ותאריך.</p>
                 <div class="entry-cta">
+                    <button type="button" class="entry-search" onclick="openCommandPalette()" aria-haspopup="dialog">
+                        <i data-lucide="search" class="w-5 h-5" aria-hidden="true"></i>
+                        <span>מצא אירוע, אדם או תאריך</span>
+                    </button>
                     <button type="button" class="btn btn-primary btn-lg entry-door" onclick="enterArchive()">
-                        <span>כניסה לארכיון</span>
-                        <i data-lucide="arrow-left" class="w-4 h-4"></i>
+                        <span>לכל האירועים</span>
+                        <i data-lucide="arrow-down" class="w-4 h-4" aria-hidden="true"></i>
                     </button>
                 </div>
+                <div class="entry-quick" role="group" aria-label="קיצורי דרך">
+                    <button type="button" class="quick-chip" data-thread="shani" onclick="showLatestMedia()"><i data-lucide="sparkle" class="w-4 h-4" aria-hidden="true"></i><span>מה חדש</span></button>
+                    <button type="button" class="quick-chip" data-thread="argaman" onclick="openFindMe()"><i data-lucide="user-round-search" class="w-4 h-4" aria-hidden="true"></i><span>איפה אני מופיע?</span></button>
+                    <button type="button" class="quick-chip" data-thread="tekhelet" onclick="openRandomGalleryItem()"><i data-lucide="dices" class="w-4 h-4" aria-hidden="true"></i><span>הפתע אותי</span></button>
+                </div>
+            </div>
+            <div class="hakafa-foot">
                 <dl class="entry-facts" aria-label="נתוני הארכיון">
                     <div class="stat-chip"><dt>אירועים</dt><dd id="heroEventCount">—</dd></div>
                     <div class="stat-chip"><dt>פריטים</dt><dd id="heroMediaCount">—</dd></div>
                     <div class="stat-chip"><dt>עודכן</dt><dd id="heroUpdatedAt">—</dd></div>
                 </dl>
+                <button type="button" class="motion-toggle" data-motion-toggle onclick="toggleSiteMotion()" title="עצירה או הפעלה של כל התנועה באתר">
+                    <i data-lucide="pause" class="w-4 h-4 motion-pause" aria-hidden="true"></i><i data-lucide="play" class="w-4 h-4 motion-play" aria-hidden="true"></i><span data-motion-label>עצירת התנועה</span>
+                </button>
             </div>
-            <!-- פסיפס הרגעים האחרונים. gallery.js ממלא אותו מהתמונות החדשות;
-                 גובהו קבוע, וכשהוא ריק הוא משטח שקוע באותה מידה. -->
-            <div class="archive-window"><div class="archive-art" aria-hidden="true"><div class="album-stack"><i></i><i></i><i><b>שמחת התורה</b></i></div></div><div id="heroMosaic" class="hero-mosaic" aria-hidden="true"></div></div>
         </section>
 
-        <!-- ---------- רשימת התיקיות ---------- -->
+        <!-- ---------- מדף האירועים ----------
+             שורה נגללת של כרטיסי שער; "הצגת כולם" פורס אותם לרשת (hakafa-ui.js). -->
         <aside class="folder-rail" aria-label="תיקיות הגלריה">
-            <div class="folder-panel collections-panel collections-deck">
+            <div class="folder-panel collections-panel collections-deck" data-expanded="false">
                 <header class="collections-header">
                     <div class="collections-heading">
-                        <span class="collections-emblem" aria-hidden="true"><i data-lucide="library-big" class="w-6 h-6"></i></span>
-                        <div class="min-w-0">
-                            <p class="collections-kicker kicker">הארכיון שלי</p>
-                            <h2 class="collections-title">אירועים ותיקיות</h2>
-                            <p class="collections-copy">בחר אירוע כדי להיכנס ישר לרגעים שבתוכו.</p>
+                        <h2 class="collections-title">אירועים ותיקיות</h2>
+                        <div class="collections-summary" aria-label="סיכום הארכיון">
+                            <div class="collections-stat"><strong id="folderTotalCount">0</strong><span>תיקיות</span></div>
+                            <div class="collections-stat"><strong id="folderMediaCount">0</strong><span>פריטים</span></div>
                         </div>
                     </div>
-                    <div class="collections-summary" aria-label="סיכום הארכיון">
-                        <div class="collections-stat"><strong id="folderTotalCount">0</strong><span>תיקיות</span></div>
-                        <span class="collections-stat-divider" aria-hidden="true"></span>
-                        <div class="collections-stat"><strong id="folderMediaCount">0</strong><span>פריטים</span></div>
+                    <label class="event-finder"><i data-lucide="search" aria-hidden="true"></i><input id="eventFinder" type="search" aria-label="חיפוש אירוע או תיקייה" placeholder="חפש אירוע או תיקייה" autocomplete="off"></label>
+                    <!-- סינון התיקיות לפי צלם: אותה בחירה כמו #photographerButtons שליד המיון
+                         (gallery.js, setPhotographerFilter), ולכן מסננת גם את התמונות. -->
+                    <div class="folder-photographer">
+                        <span class="folder-photographer-label" aria-hidden="true">צלם</span>
+                        <div id="folderPhotographerButtons" class="photographer-toggle" role="group" aria-label="סינון התיקיות לפי צלם" title="לחיצה נוספת על הצלם הנבחר מציגה את כל הצלמים">
+                            <button type="button" data-photographer="1Hb8mCpdnKcax8T6Xulq8PLXzlGcJaBhF" aria-pressed="false" onclick="togglePhotographerFilter(this.dataset.photographer)"><span class="photographer-initial" aria-hidden="true">ח</span><span>חנניה</span></button>
+                            <button type="button" data-photographer="1FHADdrxL3VXXbJClBAj3JvmLx1f8pbHI" aria-pressed="false" onclick="togglePhotographerFilter(this.dataset.photographer)"><span class="photographer-initial" aria-hidden="true">ר</span><span>רפי שמואלי</span></button>
+                        </div>
+                    </div>
+                    <div class="shelf-controls" role="group" aria-label="דפדוף באירועים">
+                        <button type="button" class="shelf-arrow" data-shelf-step="-1" aria-label="לאירועים הקודמים" title="לאירועים הקודמים"><i data-lucide="chevron-right" class="w-5 h-5" aria-hidden="true"></i></button>
+                        <button type="button" class="shelf-arrow" data-shelf-step="1" aria-label="לאירועים הבאים" title="לאירועים הבאים"><i data-lucide="chevron-left" class="w-5 h-5" aria-hidden="true"></i></button>
+                        <button type="button" id="shelfExpand" class="btn btn-ghost btn-sm shelf-expand" aria-expanded="false" aria-controls="folderList"><i data-lucide="layout-grid" class="w-4 h-4" aria-hidden="true"></i><span>הצגת כולם</span></button>
                     </div>
                 </header>
-                <!-- סינון התיקיות לפי צלם: אותה בחירה כמו #photographerButtons שליד המיון
-                     (gallery.js, setPhotographerFilter), ולכן מסננת גם את התמונות. -->
-                <div class="folder-photographer">
-                    <i data-lucide="camera" aria-hidden="true"></i>
-                    <span class="folder-photographer-label" aria-hidden="true">צלם</span>
-                    <div id="folderPhotographerButtons" class="photographer-toggle" role="group" aria-label="סינון התיקיות לפי צלם" title="לחיצה נוספת על הצלם הנבחר מציגה את כל הצלמים">
-                        <button type="button" data-photographer="1Hb8mCpdnKcax8T6Xulq8PLXzlGcJaBhF" aria-pressed="false" onclick="togglePhotographerFilter(this.dataset.photographer)"><span class="photographer-initial" aria-hidden="true">ח</span><span>חנניה</span></button>
-                        <button type="button" data-photographer="1FHADdrxL3VXXbJClBAj3JvmLx1f8pbHI" aria-pressed="false" onclick="togglePhotographerFilter(this.dataset.photographer)"><span class="photographer-initial" aria-hidden="true">ר</span><span>רפי שמואלי</span></button>
-                    </div>
-                </div>
-                <label class="event-finder"><i data-lucide="search" aria-hidden="true"></i><input id="eventFinder" type="search" aria-label="חיפוש אירוע או תיקייה" placeholder="חפש אירוע או תיקייה" autocomplete="off"></label>
                 <div id="eventMatches" hidden></div>
                 <nav id="folderList" class="collections-grid" aria-label="בחירת תיקייה"></nav>
             </div>
@@ -255,7 +279,7 @@
                                 (access-request.js): שם מלא אמיתי הוא חובה.
                    pending / blocked — הבקשה נשלחה וממתינה, או שהחשבון נחסם. -->
             <div id="galleryAccessGate" class="hidden gate" data-gate-state="signed-out" aria-labelledby="galleryAccessGateTitle">
-                <div class="archive-art" aria-hidden="true"><div class="album-stack"><i></i><i></i><i><b>שמחת התורה</b></i></div></div>
+                <span class="gate-rings" aria-hidden="true"></span>
                 <span class="gate-mark" aria-hidden="true"><i data-lucide="lock-keyhole" class="w-6 h-6"></i></span>
                 <p class="gate-chip" id="galleryAccessGateChip">אין גישה</p>
                 <h2 id="galleryAccessGateTitle" class="gate-title">אין לך גישה לגלריה</h2>
@@ -343,10 +367,10 @@
                  (gallery-folders.js). מוסתר בכל הארכיון ובתוצאות חיפוש. -->
             <div id="folderContext" class="folder-context" hidden></div>
 
-            <!-- סרגל הכלים, בארבע שכבות: (1) חיפוש ו"סינון"; (2) לוח "תצוגה" — צלם,
-                 מיון, גודל ופריסה; (3) הכלים — חיפוש AI ואנשים, מצגת ופריט אקראי — ומונה הפריטים;
-                 (4) שבבי המסננים הפעילים ו"נקה הכל". חלונית הסינון היא הילד האחרון:
-                 במסך רחב חלונית צפה מתחת לסרגל, ובטלפון גיליון תחתון. -->
+            <!-- סרגל הכלים: שורה דקה אחת שנשארת בראש המסך — חיפוש, "סינון", צלם, מיון,
+                 גודל, פריסה ומונה. מתחתיה, רק כשיש, שבבי המסננים הפעילים. חלונית הסינון
+                 היא הילד האחרון: במסך רחב חלונית צפה מתחת לסרגל, ובטלפון גיליון תחתון.
+                 הכלים עצמם (חיפוש חכם, אנשים, מצגת) בסרגל הצף, .dock, אחרי ה-main. -->
             <div class="gallery-toolbar">
                 <div class="toolbar-main">
                     <!-- שדה החיפוש הוא combobox: בפוקוס נפתח מתחתיו תפריט של חיפושים
@@ -430,42 +454,6 @@
                     </div>
                     <!-- חלון קיצורי המקלדת (גם "?" במקלדת). בטלפון מוסתר. -->
                     <button type="button" onclick="openShortcutsHelp()" class="btn btn-icon btn-ghost shortcuts-help-button" title="קיצורי מקלדת (?)" aria-label="קיצורי מקלדת" aria-haspopup="dialog" aria-keyshortcuts="?"><i data-lucide="keyboard" class="w-4 h-4"></i></button>
-                </div>
-
-                <!-- הכלים: חיפוש חכם ואנשים, ואחריהם מצגת, מסך גדול, פריט אקראי ובחירה
-                     מרובה. בטלפון השורה נגללת לרוחב בתוך עצמה בלבד. -->
-                <div class="toolbar-actions">
-                    <button type="button" id="archiveFocus" class="tool-button" aria-pressed="false"><i data-lucide="expand" aria-hidden="true"></i><span>מצב צפייה רחב</span></button>
-                    <div class="toolbar-cluster" role="group" aria-label="חיפוש חכם ואנשים">
-                        <button type="button" onclick="openFaceSearchModal()" title="חיפוש תמונות לפי פנים" class="tool-button is-accent">
-                            <i data-lucide="scan-face" class="w-4 h-4"></i><span>חיפוש פנים ב־AI</span>
-                        </button>
-                        <button type="button" onclick="openPeopleDirectory()" title="האנשים שזוהו בגלריה, עם כל התמונות של כל אחד" class="tool-button is-accent">
-                            <i data-lucide="users-round" class="w-4 h-4"></i><span>אנשים</span>
-                        </button>
-                        <button type="button" onclick="openFindMe()" title="מציאת התמונות שבהן אני מופיע" class="tool-button is-accent">
-                            <i data-lucide="user-round-search" class="w-4 h-4"></i><span>התמונות שלי</span>
-                        </button>
-                        <button type="button" onclick="openAiImageSearchModal()" title="חיפוש חכם לפי תיאור התמונה" class="tool-button is-accent">
-                            <i data-lucide="brain-circuit" class="w-4 h-4"></i><span>חיפוש AI</span>
-                        </button>
-                    </div>
-                    <span class="toolbar-divider" aria-hidden="true"></span>
-                    <div class="toolbar-cluster" role="group" aria-label="צפייה">
-                        <button type="button" onclick="startGallerySlideshow()" class="tool-button" title="הפעל מצגת של התיקייה" aria-label="הפעל מצגת">
-                            <i data-lucide="play" class="w-4 h-4"></i><span class="tool-button-text">מצגת</span>
-                        </button>
-                        <!-- מצגת במסך מלא לאולם, שמוסיפה לבד פריטים חדשים (big-screen.js). -->
-                        <button type="button" onclick="startBigScreen()" class="tool-button" title="מסך גדול: מצגת במסך מלא לאולם, שמתעדכנת בפריטים חדשים" aria-label="מסך גדול">
-                            <i data-lucide="tv" class="w-4 h-4"></i><span class="tool-button-text">מסך גדול</span>
-                        </button>
-                        <button type="button" id="galleryRandomItemButton" onclick="openRandomGalleryItem()" class="tool-button" title="פתיחת פריט אקראי מהתצוגה הנוכחית" aria-label="תמונה אקראית">
-                            <i data-lucide="dices" class="w-4 h-4"></i><span class="tool-button-text">אקראי</span>
-                        </button>
-                        <button type="button" data-admin-profile-launcher onclick="toggleBulkSelectionMode()" class="hidden tool-button" title="בחירה מרובה">
-                            <i data-lucide="list-checks" class="w-4 h-4"></i><span class="tool-button-text">בחירה מרובה</span>
-                        </button>
-                    </div>
                     <span id="imageCounter" class="toolbar-counter">טוען...</span>
                 </div>
 
@@ -638,6 +626,50 @@
         </section>
     </main>
 
+    <!-- ============================ הסרגל הצף ============================
+         כל הכלים במקום אחד, מתחת לאגודל: תמיד גלוי, ואינו מכסה את התמונות. בטלפון
+         הוא נגלל לרוחב בתוך עצמו. מוסתר כל עוד הגלריה נעולה ובזמן בחירה מרובה. -->
+    <div id="galleryDock" class="dock" role="group" aria-label="כלי הגלריה">
+        <div class="dock-track">
+            <button type="button" class="tool-button dock-palette" onclick="openCommandPalette()" aria-haspopup="dialog" title="חיפוש מהיר ופקודות">
+                <i data-lucide="search" class="w-5 h-5" aria-hidden="true"></i><span>חיפוש</span>
+            </button>
+            <div class="toolbar-cluster" role="group" aria-label="חיפוש חכם ואנשים" data-thread="argaman">
+                <button type="button" onclick="openFindMe()" title="מציאת התמונות שבהן אני מופיע" class="tool-button">
+                    <i data-lucide="user-round-search" class="w-5 h-5" aria-hidden="true"></i><span>התמונות שלי</span>
+                </button>
+                <button type="button" onclick="openPeopleDirectory()" title="האנשים שזוהו בגלריה, עם כל התמונות של כל אחד" class="tool-button">
+                    <i data-lucide="users-round" class="w-5 h-5" aria-hidden="true"></i><span>אנשים</span>
+                </button>
+                <button type="button" onclick="openFaceSearchModal()" title="חיפוש תמונות לפי פנים, בעזרת AI" class="tool-button">
+                    <i data-lucide="scan-face" class="w-5 h-5" aria-hidden="true"></i><span>לפי פנים</span>
+                </button>
+                <button type="button" onclick="openAiImageSearchModal()" title="חיפוש חכם לפי תיאור התמונה, בעזרת AI" class="tool-button">
+                    <i data-lucide="brain-circuit" class="w-5 h-5" aria-hidden="true"></i><span>לפי תיאור</span>
+                </button>
+            </div>
+            <span class="toolbar-divider" aria-hidden="true"></span>
+            <div class="toolbar-cluster" role="group" aria-label="צפייה" data-thread="tekhelet">
+                <button type="button" onclick="startGallerySlideshow()" class="tool-button" title="הפעל מצגת של התיקייה" aria-label="הפעל מצגת">
+                    <i data-lucide="play" class="w-5 h-5" aria-hidden="true"></i><span class="tool-button-text">מצגת</span>
+                </button>
+                <!-- מצגת במסך מלא לאולם, שמוסיפה לבד פריטים חדשים (big-screen.js). -->
+                <button type="button" onclick="startBigScreen()" class="tool-button" title="מסך גדול: מצגת במסך מלא לאולם, שמתעדכנת בפריטים חדשים" aria-label="מסך גדול">
+                    <i data-lucide="tv" class="w-5 h-5" aria-hidden="true"></i><span class="tool-button-text">מסך גדול</span>
+                </button>
+                <button type="button" id="galleryRandomItemButton" onclick="openRandomGalleryItem()" class="tool-button" title="פתיחת פריט אקראי מהתצוגה הנוכחית" aria-label="תמונה אקראית">
+                    <i data-lucide="dices" class="w-5 h-5" aria-hidden="true"></i><span class="tool-button-text">אקראי</span>
+                </button>
+                <button type="button" id="archiveFocus" class="tool-button" aria-pressed="false" title="הסתרת המעגל והאירועים, ורק התמונות נשארות">
+                    <i data-lucide="expand" class="w-5 h-5" aria-hidden="true"></i><span>רק תמונות</span>
+                </button>
+                <button type="button" data-admin-profile-launcher onclick="toggleBulkSelectionMode()" class="hidden tool-button" title="בחירה מרובה">
+                    <i data-lucide="list-checks" class="w-5 h-5" aria-hidden="true"></i><span class="tool-button-text">בחירה מרובה</span>
+                </button>
+            </div>
+        </div>
+    </div>
+
     <!-- ============================ חלונות ============================ -->
 
     <!-- עדכונים חדשים: גלולה צפה מתחת לכותרת (gallery.js מסיר hidden). -->
@@ -721,6 +753,9 @@
                 <span class="admin-drawer-status-label">סטטוס חיבור:</span>
                 <span id="sidebarLockStatus" class="chip"></span>
             </div>
+            <button type="button" class="motion-toggle" data-motion-toggle onclick="toggleSiteMotion()">
+                <i data-lucide="pause" class="w-4 h-4 motion-pause" aria-hidden="true"></i><i data-lucide="play" class="w-4 h-4 motion-play" aria-hidden="true"></i><span data-motion-label>עצירת התנועה</span>
+            </button>
 
             <div id="userActionArea" class="admin-drawer-stack hidden">
                 <div id="googleAuthArea" class="google-auth-card well">
@@ -995,6 +1030,8 @@
             </button>
         </div>
         <div class="lightbox-count"><span id="lightboxCounter" class="u-num">1 מתוך 10</span></div>
+        <!-- פס התמונות: השכנות של הפריט המוצג, ללחיצה ישירה (lightbox-filmstrip.js). -->
+        <div id="lightboxFilmstrip" class="filmstrip" role="group" aria-label="פריטים סמוכים" hidden></div>
         <!-- מסך גדול: שם האירוע ושעון בפינה, ויציאה (big-screen.js). מוצג רק במצב הזה. -->
         <div id="bigScreenInfo" class="big-screen-info" hidden>
             <span id="bigScreenEvent" class="big-screen-event"></span>

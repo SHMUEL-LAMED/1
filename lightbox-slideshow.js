@@ -15,6 +15,7 @@
 // "מסך גדול" (big-screen.js) מפעיל את אותה מצגת עם keepAwake, ויוצא דרך
 // onSlideshowStop כשהיא נעצרת מכל סיבה.
 import { createSlideshowScheduler, normalizeSlideshowInterval } from './lightbox-math.js';
+import { motionIsCalm } from './motion.js';
 
 const INTERVAL_KEY = 'simchat_slideshow_interval';
 const SKIP_VIDEOS_KEY = 'simchat_slideshow_skip_videos';
@@ -48,10 +49,6 @@ function storageGet(key) {
 
 function storageSet(key, value) {
     try { globalThis.localStorage?.setItem(key, value); } catch { /* מצב פרטי */ }
-}
-
-function prefersReducedMotion() {
-    try { return Boolean(globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches); } catch { return false; }
 }
 
 function currentItem() {
@@ -245,7 +242,7 @@ function captureCrossfade() {
 
 function fadeOut(overlay) {
     if (!overlay) return;
-    const duration = prefersReducedMotion() ? CROSSFADE_REDUCED_MS : CROSSFADE_MS;
+    const duration = motionIsCalm() ? CROSSFADE_REDUCED_MS : CROSSFADE_MS;
     if (typeof overlay.animate !== 'function') { overlay.remove(); return; }
     const animation = overlay.animate([{ opacity: 1 }, { opacity: 0 }], { duration, easing: 'ease', fill: 'forwards' });
     animation.finished.then(() => overlay.remove(), () => overlay.remove());
@@ -263,7 +260,7 @@ function stopKenBurns() {
 function startKenBurns() {
     stopKenBurns();
     const image = el.image;
-    if (!image || image.hidden || prefersReducedMotion() || typeof image.animate !== 'function') return;
+    if (!image || image.hidden || motionIsCalm() || typeof image.animate !== 'function') return;
     // כיוון אקראי עדין לכל שקופית: הגדלה של 8% והזזה של עד 1.5%.
     const drift = () => ((Math.random() * 3) - 1.5).toFixed(2);
     kenBurns = image.animate(

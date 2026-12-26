@@ -14,7 +14,8 @@
 //
 // מאזין אחד לכל הרשימה (האצלה), כמו video-hover-preview.js, כי #folderList
 // נבנה מחדש בכל רינדור. הכרטיס מסומן ב-data-folder-id.
-import { canHover, prefersReducedMotion } from './video-hover-preview.js';
+import { motionIsCalm } from './motion.js';
+import { canHover } from './video-hover-preview.js';
 
 export const FOLDER_PREVIEW_START_DELAY_MS = 220;
 export const FOLDER_PREVIEW_INTERVAL_MS = 1100;
@@ -83,7 +84,7 @@ export function installFolderHoverPreview(root, {
         card.classList.add('is-previewing');
         card.dataset.previewing = 'true';
         win.clearInterval(cycleTimer);
-        if (frames.length < 2 || prefersReducedMotion(win)) return;
+        if (frames.length < 2 || motionIsCalm(win)) return;
         cycleTimer = win.setInterval(() => {
             if (!layer.isConnected) { win.clearInterval(cycleTimer); return; }
             const images = [...layer.querySelectorAll('img')];

@@ -37,6 +37,8 @@ import { initGalleryTimeline } from './gallery-timeline-ui.js';
 import { installUsageBeacon } from './usage-beacon.js';
 // חלונית "סינון" של סרגל הכלים והשבבים של המסננים הפעילים.
 import { initGalleryFilterPanel } from './gallery-filter-panel.js';
+import { initHakafaUi } from './hakafa-ui.js';
+import { motionIsCalm } from './motion.js';
 
 // שני הדפים חולקים את הקובץ הזה, ולכן הוא חייב לדעת היכן הוא רץ:
 // <html data-page="admin"> בדף הניהול, וכל השאר נחשב לדף הגלריה.
@@ -48,7 +50,7 @@ window.CLOUD_BACKGROUND_JOBS = true;
 // גרסת האתר, כפי שהיא מצורפת לכל דיווח שגיאה. אין לקוד גישה ל-git, ולכן
 // הערך חייב להיות זהה ל-CACHE_VERSION שב-sw.js ולעלות יחד איתו בכל פריסה;
 // error-monitor.test.mjs נועל את ההתאמה בין השניים.
-const SITE_VERSION = 'v95';
+const SITE_VERSION = 'v96';
 window.SITE_VERSION = SITE_VERSION;
 
 // מודולים שנקודות הכניסה שלהם נמצאות כולן מאחורי פעולה מפורשת של המשתמש
@@ -108,6 +110,8 @@ defineLazyModule(() => import('./manual-tags.js'), ['openManualTagger']);
 // אלבום להדפסה (print-album-ui.js) — נטען רק בלחיצה על "אלבום להדפסה" בעמוד
 // האירוע או על "אלבום PDF" בסרגל הבחירה המרובה.
 defineLazyModule(() => import('./print-album-ui.js'), ['openFolderPrintAlbum', 'openSelectionPrintAlbum']);
+// לוח הפקודות (command-palette.js) — נטען ב-Ctrl+K הראשון או בלחיצה על "חיפוש מהיר".
+defineLazyModule(() => import('./command-palette.js'), ['openCommandPalette']);
 // יוצר הסרטונים מתמונות האלבום (video-maker-ui.js) — נטען רק בלחיצה על "צור סרטון".
 // "הסרטונים שלי" בפרופיל משתמש באותו מודול: הסרטונים שנוצרו בענן מחכים שם.
 defineLazyModule(() => import('./video-maker-ui.js'), ['openFolderVideoMaker', 'openSelectionVideoMaker', 'openMyVideos', 'refreshMyVideosBadge']);
@@ -1608,7 +1612,7 @@ function updateThemeToggleUI(theme) {
 window.setSiteTheme = function(theme, persist = true) {
     const nextTheme = theme === 'light' ? 'light' : 'dark';
     document.documentElement.dataset.theme = nextTheme;
-    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', nextTheme === 'light' ? '#f6f2ea' : '#05070d');
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', nextTheme === 'light' ? '#F5F6FB' : '#150A18');
     if (persist) {
         try {
             localStorage.setItem('simchat-color-theme', nextTheme);
@@ -1619,30 +1623,34 @@ window.setSiteTheme = function(theme, persist = true) {
     updateThemeToggleUI(nextTheme);
 };
 
+// המצב החדש נפרש כעיגול מהכפתור (View Transitions). בלי תמיכה בדפדפן, או
+// כשהתנועה עצורה, ההחלפה מיידית.
 window.toggleSiteTheme = function() {
-    const currentTheme = document.documentElement.dataset.theme === 'light' ? 'light' : 'dark';
-    window.setSiteTheme(currentTheme === 'light' ? 'dark' : 'light');
+    const root = document.documentElement;
+    const next = root.dataset.theme === 'light' ? 'dark' : 'light';
+    if (typeof document.startViewTransition !== 'function' || motionIsCalm() || document.hidden) {
+        window.setSiteTheme(next);
+        return;
+    }
+    const box = document.getElementById('themeToggleButton')?.getBoundingClientRect();
+    const x = box?.width ? box.left + box.width / 2 : window.innerWidth / 2;
+    const y = box?.width ? box.top + box.height / 2 : 0;
+    const reach = Math.hypot(Math.max(x, window.innerWidth - x), Math.max(y, window.innerHeight - y));
+    root.dataset.themeReveal = '';
+    const transition = document.startViewTransition(() => window.setSiteTheme(next));
+    transition.ready.then(() => root.animate(
+        { clipPath: [`circle(0px at ${x}px ${y}px)`, `circle(${reach}px at ${x}px ${y}px)`] },
+        { duration: 720, easing: 'cubic-bezier(.65,0,.2,1)', pseudoElement: '::view-transition-new(root)' }
+    )).catch(() => { /* המעבר דולג: המצב כבר התחלף */ });
+    transition.finished.finally(() => { delete root.dataset.themeReveal; });
 };
 
 
 // =================== END POPUP ANNOUNCEMENT ===================
 
-function initAmbientArchiveBackground() {
-    // הקנבס נשאר כבוי: הרקע החי (האורורה) הוא CSS בלבד, מונפש ב-transform,
-    // ולכן אין כאן לולאת ציור ואין תגובה לתנועת העכבר.
-    const canvas = document.getElementById('ambientCanvas');
-    if (!canvas) return;
-    canvas.hidden = true;
-    canvas.setAttribute('aria-hidden', 'true');
-}
-
 // =================== חוויית הארכיון: תנועה, תאורה ומונים ===================
 // כל מה שכאן הוא קישוט שאינו נוגע בנתונים: אם רכיב חסר בדף, הפונקציה
 // יוצאת בשקט. כל אפקט תנועה מכבד את בקשת המשתמש לפחות תנועה.
-
-const REDUCED_MOTION_QUERY = typeof window.matchMedia === 'function'
-    ? window.matchMedia('(prefers-reduced-motion: reduce)')
-    : { matches: false };
 
 // מונה שעולה בהדרגה אל הערך החדש. הפורמט מגיע מהקורא (למשל toLocaleString)
 // כדי שהמונה יציג בדיוק את מה שהיה מוצג בלעדיו.
@@ -1652,7 +1660,7 @@ window.animateCounter = function(element, value, format = String) {
     const previous = Number(element.dataset.counterValue);
     const start = Number.isFinite(previous) ? previous : 0;
     element.dataset.counterValue = String(target);
-    if (REDUCED_MOTION_QUERY.matches || start === target || typeof requestAnimationFrame !== 'function') {
+    if (motionIsCalm() || start === target || typeof requestAnimationFrame !== 'function') {
         element.textContent = format(target);
         return;
     }
@@ -1697,7 +1705,7 @@ window.setGalleryLayout = function(layout, persist = true) {
 };
 
 window.scrollToPageTop = function() {
-    window.scrollTo({ top: 0, behavior: REDUCED_MOTION_QUERY.matches ? 'auto' : 'smooth' });
+    window.scrollTo({ top: 0, behavior: motionIsCalm() ? 'auto' : 'smooth' });
     // הכפתור נעלם בראש הדף, ופוקוס שנשאר עליו היה הולך לאיבוד. מי שהגיע
     // אליו במקלדת ממשיך מכותרת האתר, כמו בטעינת הדף.
     const button = document.getElementById('backToTop');
@@ -1753,7 +1761,7 @@ function initArchiveExperience() {
 
     // ספוט־לייט שעוקב אחרי הסמן על כרטיסי הגלריה והמחוונים. רק לעכבר,
     // ורק כשלא התבקשה פחות תנועה.
-    if (REDUCED_MOTION_QUERY.matches || !window.matchMedia('(hover: hover) and (pointer: fine)').matches) return;
+    if (motionIsCalm() || !window.matchMedia('(hover: hover) and (pointer: fine)').matches) return;
     let spotlightTicking = false;
     let lastPointer = null;
     document.addEventListener('pointermove', event => {
@@ -1828,7 +1836,6 @@ initSession();
 document.addEventListener('DOMContentLoaded', () => {
     try {
         window.setSiteTheme(document.documentElement.dataset.theme, false);
-        initAmbientArchiveBackground();
         initArchiveExperience();
         scheduleIconRefresh();
         initSessionUI();
@@ -1838,6 +1845,8 @@ document.addEventListener('DOMContentLoaded', () => {
         initGallery();
         initSearchHistory();
         initGalleryNavigation();
+        // רק בדף הגלריה: המעגל, מדף האירועים, הסרגל הצף ולוח הפקודות.
+        if (PAGE_MODE === 'gallery') initHakafaUi();
         installUsageBeacon();
         // רישום ה-Service Worker, ומעליו מעקב העדכונים: גרסה חדשה של האתר
         // מרעננת את הדף מיד, בלי שהמשתמש יצטרך לרענן בעצמו (ראו auto-update.js).

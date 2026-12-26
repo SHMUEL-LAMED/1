@@ -279,7 +279,7 @@ test.describe('בטלפון (390px)', () => {
         // המידות נמדדות אחרי שאנימציות הכניסה (הגדלה, החלקה) הסתיימו בפועל;
         // אנימציות אינסופיות של הרקע אינן משנות מידות ואין מה לחכות להן.
         const settleAnimations = () => page.evaluate(() => Promise.all(document.getAnimations()
-            .filter(animation => animation.effect?.getComputedTiming().iterations !== Infinity)
+            .filter(animation => animation.timeline === document.timeline && animation.effect?.getComputedTiming().iterations !== Infinity)
             .map(animation => animation.finished.catch(() => {}))));
         await settleAnimations();
         expect(await noHorizontalScroll()).toBe(true);

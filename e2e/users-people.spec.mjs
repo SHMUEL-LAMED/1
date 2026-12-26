@@ -106,6 +106,9 @@ test('כפילויות: קובץ שכבר בגלריה מסומן בתור ומ�
     expect(saved.contentHash).toBe(createHash('sha256').update(fresh).digest('hex'));
     expect(saved.duplicateLookup).toBeUndefined();
 
+    // החלון נסגר לבדו אחרי העלאה שהצליחה; פתיחה מחדש לפני כן הייתה נסגרת איתו.
+    await expect(page.locator('#userUploadModal')).toBeHidden();
+
     // שוב, הפעם "העלה בכל זאת".
     await page.evaluate(() => window.openModal('userUploadModal'));
     await page.locator('#userMultiFiles').setInputFiles([{ name: 'כפול.png', mimeType: 'image/png', buffer: duplicate }]);
