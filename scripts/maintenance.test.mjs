@@ -29,8 +29,11 @@ test('ריצה תקינה: בדיקה, התראה, גיבוי, סל המחזור
         if (path === '/maintenance/storage-scan') { storageSteps += 1; return Response.json({ success: true, done: storageSteps === 2 }); }
         throw new Error(`unexpected ${path}`);
     };
-    const result = await runMaintenance({ apiOrigin: API, authenticate: async () => 'bg1.test', report: quiet, sleep: noSleep });
+    let authOptions;
+    const result = await runMaintenance({ apiOrigin: API, authenticate: async (_origin, options) => { authOptions = options; return 'bg1.test'; }, report: quiet, sleep: noSleep });
     assert.equal(result.ok, true, JSON.stringify(result));
+    // בדיקת ה-AI כבר רצה בשלב העיבוד; תשובה איטית שלה הפילה בעבר את התחזוקה.
+    assert.deepEqual(authOptions, { aiCheck: false });
     assert.deepEqual(calls.slice(0, 4), ['GET /health', 'POST /maintenance/alert-check', 'POST /maintenance/backup', 'POST /maintenance/trash-purge']);
     assert.equal(brokenSteps, 3);
     assert.equal(storageSteps, 2);

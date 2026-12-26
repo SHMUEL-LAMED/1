@@ -58,7 +58,7 @@ export async function runMaintenance({
     report(JSON.stringify({ maintenance: 'health', ...health }));
     let token;
     try {
-        token = await authenticate(apiOrigin);
+        token = await authenticate(apiOrigin, { aiCheck: false });
     } catch (error) {
         failures.push(`השרת אינו זמין לתהליך התחזוקה (${String(error?.message || 'unknown').slice(0, 160)})`);
         if (!health.ok) failures.unshift(`בדיקת /health נכשלה (סטטוס ${health.status || 'ללא תשובה'}${health.code ? `, ${health.code}` : ''})`);

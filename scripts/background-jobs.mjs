@@ -358,29 +358,53 @@ export async function runBackgroundJobs({ apiOrigin = process.env.GALLERY_API_OR
 }
 
 // גם scripts/maintenance.mjs מתחבר כך: אותו אסימון OIDC של אותו workflow.
-export async function authenticate(apiOrigin) {
+// בדיקת ה-AI היא אבחון בלבד: תשובה איטית או שגיאה שלה נרשמות ביומן ואינן
+// מפילות את הריצה. התחזוקה מבקשת aiCheck:false, כי העיבוד כבר בדק באותה ריצה.
+const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+const isNetworkError = error => ['TimeoutError', 'AbortError', 'TypeError'].includes(error?.name);
+
+export async function authenticate(apiOrigin, { aiCheck = true, attempts = 30, retryMs = 5000, sleep = wait, report = console.log } = {}) {
     const url = new URL(process.env.ACTIONS_ID_TOKEN_REQUEST_URL);
     url.searchParams.set('audience', `${apiOrigin}/background`);
     const oidcResponse = await fetch(url, { headers: { Authorization: `Bearer ${process.env.ACTIONS_ID_TOKEN_REQUEST_TOKEN}` }, signal: AbortSignal.timeout(20000) });
     const oidc = await oidcResponse.json();
     if (!oidcResponse.ok || !oidc.value) throw new Error('GitHub OIDC unavailable');
-    // הפריסה יכולה להתבצע במקביל ל-push שמפעיל את תהליך הרקע.
-    for (let attempt = 0; attempt < 30; attempt++) {
-        const response = await fetch(`${apiOrigin}/background/session`, { method: 'POST', headers: { Authorization: `Bearer ${oidc.value}` }, signal: AbortSignal.timeout(20000) });
+    // הפריסה יכולה להתבצע במקביל ל-push שמפעיל את תהליך הרקע, ו-Worker עמוס
+    // יכול לא לענות בזמן: גם תשובה שלא הגיעה מנוסה שוב, לא רק 404/502/503.
+    let lastError = null;
+    for (let attempt = 0; attempt < attempts; attempt++) {
+        let response;
+        try {
+            response = await fetch(`${apiOrigin}/background/session`, { method: 'POST', headers: { Authorization: `Bearer ${oidc.value}` }, signal: AbortSignal.timeout(20000) });
+        } catch (error) {
+            if (!isNetworkError(error)) throw error;
+            lastError = error;
+            if (attempt < attempts - 1) await sleep(retryMs);
+            continue;
+        }
         const result = await response.json().catch(() => ({}));
         if (response.ok && result.token) {
-            if (result.writeQuotaExhausted || ['push', 'workflow_dispatch'].includes(process.env.GITHUB_EVENT_NAME)) {
-                const check = await fetch(`${apiOrigin}/background/ai-check`, {method:'POST',headers:{Authorization:`Bearer ${result.token}`},signal:AbortSignal.timeout(30000)});
-                const diagnostic=await check.json().catch(()=>({}));
-                console.log(JSON.stringify({aiCheck:{available:diagnostic.available,providerCode:diagnostic.providerCode,status:diagnostic.status}}));
+            if (aiCheck && (result.writeQuotaExhausted || ['push', 'workflow_dispatch'].includes(process.env.GITHUB_EVENT_NAME))) {
+                await checkAi(apiOrigin, result.token, report);
             }
             if (result.writeQuotaExhausted) process.env.GALLERY_WRITE_QUOTA_EXHAUSTED='true';
             return result.token;
         }
         if (![404, 405, 502, 503].includes(response.status) && !(response.status === 500 && result.code === "database_schema_unavailable")) throw new Error(`Background authentication failed (${response.status}, ${result.code || 'unknown'})`);
-        await new Promise(resolve => setTimeout(resolve, 5000));
+        lastError = null;
+        if (attempt < attempts - 1) await sleep(retryMs);
     }
-    throw new Error('Background endpoint unavailable');
+    throw new Error(lastError ? `Background endpoint unavailable (${lastError.message})` : 'Background endpoint unavailable');
+}
+
+export async function checkAi(apiOrigin, token, report = console.log) {
+    try {
+        const check = await fetch(`${apiOrigin}/background/ai-check`, {method:'POST',headers:{Authorization:`Bearer ${token}`},signal:AbortSignal.timeout(30000)});
+        const diagnostic=await check.json().catch(()=>({}));
+        report(JSON.stringify({aiCheck:{available:diagnostic.available,providerCode:diagnostic.providerCode,status:diagnostic.status}}));
+    } catch (error) {
+        report(JSON.stringify({aiCheck:{available:false,providerCode:error?.name === 'TimeoutError' ? 'timeout' : 'unreachable',status:0}}));
+    }
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] || '').href) {

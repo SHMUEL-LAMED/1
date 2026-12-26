@@ -117,3 +117,35 @@ test('background indexes existing descriptions once and resumes without another 
     assert.equal(indexCalls,1);
     assert.equal(visionCalls,0);
 });
+
+test('authenticate retries a session request that times out and never fails the run on a slow AI check', async () => {
+    const { authenticate } = await import('./background-jobs.mjs');
+    const saved = { url: process.env.ACTIONS_ID_TOKEN_REQUEST_URL, token: process.env.ACTIONS_ID_TOKEN_REQUEST_TOKEN, event: process.env.GITHUB_EVENT_NAME };
+    process.env.ACTIONS_ID_TOKEN_REQUEST_URL = 'https://oidc.test/token';
+    process.env.ACTIONS_ID_TOKEN_REQUEST_TOKEN = 'req';
+    process.env.GITHUB_EVENT_NAME = 'workflow_dispatch';
+    let sessionCalls = 0, aiCalls = 0;
+    const timeout = () => Object.assign(new Error('The operation was aborted due to timeout'), { name: 'TimeoutError' });
+    globalThis.fetch = async url => {
+        const u = new URL(url);
+        if (u.host === 'oidc.test') return Response.json({ value: 'oidc' });
+        if (u.pathname === '/background/session') { sessionCalls++; if (sessionCalls === 1) throw timeout(); return Response.json({ token: 'bg1.ok' }); }
+        if (u.pathname === '/background/ai-check') { aiCalls++; throw timeout(); }
+        throw new Error('Unexpected '+url);
+    };
+    const logs = [];
+    try {
+        assert.equal(await authenticate(API, { sleep: async () => {}, report: line => logs.push(JSON.parse(line)) }), 'bg1.ok');
+        assert.equal(sessionCalls, 2);
+        assert.equal(aiCalls, 1);
+        assert.deepEqual(logs, [{ aiCheck: { available: false, providerCode: 'timeout', status: 0 } }]);
+        // התחזוקה אינה חוזרת על בדיקת ה-AI.
+        assert.equal(await authenticate(API, { aiCheck: false, sleep: async () => {}, report: () => {} }), 'bg1.ok');
+        assert.equal(aiCalls, 1);
+        // שרת שאינו עונה כלל עדיין מכשיל בהודעה ברורה.
+        globalThis.fetch = async url => { if (new URL(url).host === 'oidc.test') return Response.json({ value: 'oidc' }); throw timeout(); };
+        await assert.rejects(authenticate(API, { attempts: 3, sleep: async () => {}, report: () => {} }), /Background endpoint unavailable \(The operation was aborted due to timeout\)/);
+    } finally {
+        for (const [k, v] of [['ACTIONS_ID_TOKEN_REQUEST_URL', saved.url], ['ACTIONS_ID_TOKEN_REQUEST_TOKEN', saved.token], ['GITHUB_EVENT_NAME', saved.event]]) { if (v === undefined) delete process.env[k]; else process.env[k] = v; }
+    }
+});
