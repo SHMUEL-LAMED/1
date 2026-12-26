@@ -74,7 +74,7 @@ test('רק המנה הראשונה נבנית, כל גלילה לתחתית מו
     // שומר את עוגן הגלילה והכרטיס שבראש המסך נשאר במקומו.
     await page.evaluate(() => window.scrollTo({ top: Math.round(document.documentElement.scrollHeight * 0.6), behavior: 'instant' }));
     // אנימציית הכניסה של הכרטיסים מזיזה אותם כמה פיקסלים; המדידה אחריה.
-    await page.evaluate(() => Promise.all(document.getAnimations().filter(animation => animation.effect?.getComputedTiming().iterations !== Infinity).map(animation => animation.finished.catch(() => {}))));
+    await page.evaluate(() => Promise.all(document.getAnimations().filter(animation => animation.timeline === document.timeline && animation.effect?.getComputedTiming().iterations !== Infinity).map(animation => animation.finished.catch(() => {}))));
     const anchorBefore = await page.evaluate(() => {
         const card = [...document.querySelectorAll('#photosGrid .gallery-card')].find(node => node.getBoundingClientRect().top >= 0);
         card.dataset.e2eAnchor = '1';

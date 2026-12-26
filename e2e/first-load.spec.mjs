@@ -4,6 +4,11 @@
 // scripts/measure-first-load.mjs.
 import { test, expect, seedSession, STAGING_API_ORIGIN, API_ORIGIN } from './fixtures.mjs';
 import { aboveFoldCardCount } from '../first-load.js';
+import { heroMosaicLimit } from '../hero-mosaic.js';
+
+// כמה תמונות יש במעגל ברוחב הזה.
+const RING = heroMosaicLimit({ width: 1366 });
+const PHONE_RING = heroMosaicLimit({ width: 390 });
 
 const cards = page => page.locator('#photosGrid .gallery-card');
 const tiles = page => page.locator('#heroMosaic img');
@@ -18,7 +23,8 @@ function cardStates(page) {
 }
 
 test.describe('מסך רחב', () => {
-    test.use({ viewport: { width: 1366, height: 1000 } });
+    // המעגל ומדף האירועים ממלאים את המסך הראשון; במסך גבוה הרשת מתחילה בתוכו.
+    test.use({ viewport: { width: 1366, height: 1400 } });
 
     test('השורה הראשונה יורדת מיד ובעדיפות גבוהה, כל השאר עצלים', async ({ page, worker }) => {
         worker.seedGallery({ images: 12 });
@@ -27,9 +33,9 @@ test.describe('מסך רחב', () => {
         await expect(cards(page)).toHaveCount(12);
 
         const states = await cardStates(page);
-        const eager = aboveFoldCardCount(states, 1000);
-        // ברוחב הזה הרשת מתחילה בתוך המסך, בשלוש עמודות.
-        expect(eager).toBe(3);
+        const eager = aboveFoldCardCount(states, 1400);
+        expect(eager).toBeGreaterThanOrEqual(3);
+        expect(eager).toBeLessThan(12);
         states.forEach((state, index) => {
             expect(state, `כרטיס ${index + 1}`).toMatchObject(index < eager
                 ? { loading: 'eager', priority: 'high' }
@@ -39,13 +45,13 @@ test.describe('מסך רחב', () => {
         await expect.poll(() => cards(page).first().locator('img').evaluate(image => image.complete && image.naturalWidth > 0)).toBe(true);
     });
 
-    test('האריח הגדול בפסיפס בעדיפות גבוהה, וכל האריחים אינם עצלים', async ({ page, worker }) => {
-        worker.seedGallery({ images: 7 });
+    test('התמונה הקדמית במעגל בעדיפות גבוהה, וכל התמונות שבו אינן עצלות', async ({ page, worker }) => {
+        worker.seedGallery({ images: RING + 2 });
         await seedSession(page, { worker });
         await page.goto('/');
-        await expect(tiles(page)).toHaveCount(5);
+        await expect(tiles(page)).toHaveCount(RING);
         await expect(tiles(page).first()).toHaveAttribute('fetchpriority', 'high');
-        for (let index = 0; index < 5; index += 1) {
+        for (let index = 0; index < RING; index += 1) {
             await expect(tiles(page).nth(index)).toHaveAttribute('loading', 'eager');
             if (index > 0) await expect(tiles(page).nth(index)).toHaveAttribute('fetchpriority', 'auto');
         }
@@ -57,32 +63,33 @@ test('הפסיפס מחליף מדי כמה שניות אריח אחד בתמו�
     await page.clock.install();
     await seedSession(page, { worker });
     await page.goto('/');
-    await expect(tiles(page)).toHaveCount(5);
+    await expect(tiles(page)).toHaveCount(RING);
     const shownIds = () => page.locator('#heroMosaic > span').evaluateAll(nodes => nodes.map(node => node.dataset.heroId));
     const before = await shownIds();
-    expect(new Set(before).size).toBe(5);
+    expect(new Set(before).size).toBe(RING);
     await page.clock.runFor(5_500);
     await expect.poll(async () => (await shownIds()).filter((id, index) => id !== before[index]).length).toBe(1);
     const after = await shownIds();
     const changed = after.find((id, index) => id !== before[index]);
     expect(before).not.toContain(changed);
-    expect(new Set(after).size).toBe(5);
+    expect(new Set(after).size).toBe(RING);
     // בסוף ההחלפה נשארת באריח תמונה אחת בלבד.
     await page.clock.runFor(1_500);
-    await expect(tiles(page)).toHaveCount(5);
+    await expect(tiles(page)).toHaveCount(RING);
 });
 
 test('הפסיפס של הכניסה הבאה יורד ברקע, ומוצג מיד בכניסה הבאה', async ({ page, worker }) => {
-    worker.seedGallery({ images: 12 });
+    // די תמונות לשני מעגלים מלאים: המוכנות מראש אינן מאלה שמוצגות עכשיו.
+    worker.seedGallery({ images: RING * 2 + 2 });
     await seedSession(page, { worker });
     await page.goto('/');
-    await expect(tiles(page)).toHaveCount(5);
+    await expect(tiles(page)).toHaveCount(RING);
     const shownIds = () => page.locator('#heroMosaic > span').evaluateAll(nodes => nodes.map(node => node.dataset.heroId));
     const prepared = () => page.evaluate(() => JSON.parse(localStorage.getItem('simchas_hero_next') || '[]'));
-    await expect.poll(async () => (await prepared()).length).toBe(5);
+    await expect.poll(async () => (await prepared()).length).toBe(RING);
     const next = await prepared();
     await page.reload();
-    await expect(tiles(page)).toHaveCount(5);
+    await expect(tiles(page)).toHaveCount(RING);
     expect(await shownIds()).toEqual(next);
 });
 
@@ -94,7 +101,7 @@ test.describe('טלפון', () => {
         await seedSession(page, { worker });
         await page.goto('/');
         await expect(cards(page)).toHaveCount(8);
-        await expect(tiles(page)).toHaveCount(5);
+        await expect(tiles(page)).toHaveCount(PHONE_RING);
 
         const states = await cardStates(page);
         expect(states[0].top).toBeGreaterThan(844);
@@ -115,7 +122,7 @@ test.describe('טלפון', () => {
             });
         });
         await page.goto('/');
-        await expect(tiles(page)).toHaveCount(5);
+        await expect(tiles(page)).toHaveCount(6);
 
         const before = await page.evaluate(() => window.__emptyMosaic);
         expect(before.empty).toBe(true);
@@ -124,18 +131,18 @@ test.describe('טלפון', () => {
         expect(Math.abs(after - before.height)).toBeLessThan(1);
     });
 
-    test('בארכיון עם מעט תמונות הפסיפס אינו משאיר שורה ריקה בתחתית הקופסה', async ({ page, worker }) => {
+    test('בארכיון עם מעט תמונות הן מתחלקות על המעגל ואינן מכסות זו את זו', async ({ page, worker }) => {
+        await page.emulateMedia({ reducedMotion: 'reduce' });
         worker.seedGallery({ images: 2 });
         await seedSession(page, { worker });
         await page.goto('/');
         await expect(tiles(page)).toHaveCount(2);
-        // offsetTop/offsetHeight ולא getBoundingClientRect, בגלל האנימציה עם scale.
-        const box = await page.locator('#heroMosaic').evaluate(mosaic => {
-            const first = mosaic.firstElementChild;
-            return { mosaic: mosaic.offsetHeight, bottom: first.offsetTop + first.offsetHeight };
-        });
-        expect(box.mosaic).toBeGreaterThan(150);
-        expect(Math.abs(box.mosaic - box.bottom)).toBeLessThan(1);
+        const [front, back] = await page.locator('#heroMosaic > span').evaluateAll(nodes => nodes.map(node => {
+            const { top, bottom, width } = node.getBoundingClientRect();
+            return { top, bottom, width };
+        }));
+        expect(front.width).toBeGreaterThan(back.width);
+        expect(back.bottom).toBeLessThan(front.top);
     });
 });
 

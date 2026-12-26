@@ -16,6 +16,7 @@ export const GALLERY_SHORTCUTS = Object.freeze([
         title: 'בגלריה',
         items: Object.freeze([
             Object.freeze({ keys: Object.freeze(['/']), label: 'מעבר לשדה החיפוש' }),
+            Object.freeze({ keys: Object.freeze(['Ctrl', 'K']), label: 'חיפוש מהיר: אירועים, אנשים ופעולות' }),
             Object.freeze({ keys: Object.freeze(['?']), label: 'פתיחת רשימת הקיצורים' })
         ])
     }),

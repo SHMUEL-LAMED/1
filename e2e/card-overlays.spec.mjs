@@ -68,7 +68,7 @@ async function seedReturningVisit(page, now) {
 }
 
 const settleAnimations = page => page.evaluate(() => Promise.all(document.getAnimations()
-    .filter(animation => animation.effect?.getComputedTiming().iterations !== Infinity)
+    .filter(animation => animation.timeline === document.timeline && animation.effect?.getComputedTiming().iterations !== Infinity)
     .map(animation => animation.finished.catch(() => {}))));
 
 // כל שכבה גלויה על כל כרטיס: חפיפה בין שתיים, או שכבה שחורגת מהתמונה.

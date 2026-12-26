@@ -8,18 +8,12 @@
 //
 // מאזין אחד לכל הרשת (האצלה), ולכן כרטיסים שנוספים בגלילה אינם צריכים חיבור.
 
+import { motionIsCalm } from './motion.js';
+
 export const HOVER_PREVIEW_MS = 4000;
 export const HOVER_START_DELAY_MS = 180;
 const VIDEO_SELECTOR = 'video.gallery-card-img';
 const CARD_SELECTOR = '.gallery-card';
-
-export function prefersReducedMotion(win = globalThis.window) {
-    try {
-        return Boolean(win?.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
-    } catch {
-        return false;
-    }
-}
 
 // מכשיר שיש בו עכבר או משטח מגע מדויק. טלפון וטאבלט בלי עכבר — לא.
 export function canHover(win = globalThis.window) {
@@ -31,7 +25,7 @@ export function canHover(win = globalThis.window) {
 }
 
 export function hoverPreviewAllowed(win = globalThis.window) {
-    return canHover(win) && !prefersReducedMotion(win);
+    return canHover(win) && !motionIsCalm(win);
 }
 
 export function installVideoHoverPreview(root, {

@@ -3,8 +3,8 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-    <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#121110">
-    <meta name="theme-color" media="(prefers-color-scheme: light)" content="#F6F3ED">
+    <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#150A18">
+    <meta name="theme-color" media="(prefers-color-scheme: light)" content="#F5F6FB">
     <meta name="referrer" content="strict-origin-when-cross-origin">
     <meta name="robots" content="noindex, nofollow">
     <meta name="description" content="לוח הניהול של גלריית שמחת התורה — אישור תוכן, משתמשים, סנכרון וכלי מערכת.">
@@ -26,16 +26,16 @@
     <link rel="icon" type="image/png" sizes="32x32" href="./favicon-32.png">
     <link rel="apple-touch-icon" href="./icon-192.png">
 
-    <!-- שתי משפחות בלבד: Assistant לטקסט, Frank Ruhl Libre לכותרות ולמספרים. -->
+    <!-- שתי משפחות בלבד: IBM Plex Sans Hebrew לטקסט, Noto Serif Hebrew לכותרות. -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Assistant:wght@400;500;600;700&family=Frank+Ruhl+Libre:wght@400;500;700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Hebrew:wght@400;500;600;700&family=Noto+Serif+Hebrew:wdth,wght@62.5..100,100..900&display=swap" rel="stylesheet">
 
     <!-- הסדר מחייב: מערכת העיצוב המשותפת, אחריה מה שייחודי ללוח, ובסוף
          tailwind.generated.css — כך ה-utilities (ובראשם hidden) גוברים. -->
     <link rel="stylesheet" href="./styles.css">
     <link rel="stylesheet" href="./admin.css">
-    <link rel="stylesheet" href="./aurora.css">
+    <link rel="stylesheet" href="./hakafot.css">
     <link rel="stylesheet" href="./tailwind.generated.css">
 
     <script src="https://accounts.google.com/gsi/client" async defer></script>
@@ -47,15 +47,8 @@
 
     <a href="#adminViewTitle" class="sr-only focus:not-sr-only skip-link">דילוג לתוכן המסך</a>
 
-    <!-- שכבת הרקע נשמרת בסימון בלבד (מחלקות החוזה): בלוח הניהול הרקע שטוח. -->
-    <div id="bg-container" aria-hidden="true">
-        <span class="aurora-orb"></span>
-        <span class="aurora-orb"></span>
-        <span class="aurora-orb"></span>
-        <span class="aurora-orb"></span>
-        <span class="bg-grid"></span>
-        <span class="bg-grain"></span>
-    </div>
+    <!-- רקע הדף. בלוח הניהול הוא שטוח. -->
+    <div id="bg-container" aria-hidden="true"></div>
     <div class="scroll-progress" aria-hidden="true"></div>
 
     <!-- ======================= כותרת ======================= -->

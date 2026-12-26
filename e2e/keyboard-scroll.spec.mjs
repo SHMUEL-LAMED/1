@@ -29,10 +29,11 @@ async function scrollToCard(page, index) {
     await settle(page);
 }
 
-// אנימציית הכניסה של הכרטיסים מזיזה אותם כמה פיקסלים; מדידות אחריה.
+// אנימציית הכניסה של הכרטיסים מזיזה אותם כמה פיקסלים; מדידות אחריה. אנימציה
+// שקשורה לגלילה (timeline אחר) אינה מסתיימת בזמן, ולכן לא מחכים לה.
 function settle(page) {
     return page.evaluate(() => Promise.all(document.getAnimations()
-        .filter(animation => animation.effect?.getComputedTiming().iterations !== Infinity)
+        .filter(animation => animation.timeline === document.timeline && animation.effect?.getComputedTiming().iterations !== Infinity)
         .map(animation => animation.finished.catch(() => {}))));
 }
 
@@ -43,7 +44,7 @@ test('"?" פותח את רשימת הקיצורים, Escape סוגר ומחזי�
     const dialog = helpDialog(page);
     await expect(dialog).toBeVisible();
     await expect(dialog.locator('.shortcuts-group h4')).toHaveText(['בגלריה', 'בתצוגה המלאה']);
-    await expect(dialog.locator('.shortcuts-row')).toHaveCount(8);
+    await expect(dialog.locator('.shortcuts-row')).toHaveCount(9);
     await expect(dialog.locator('.shortcuts-row').filter({ hasText: 'הפריט הבא' }).locator('kbd')).toHaveText('←');
     await expect(dialog.locator('.shortcuts-row').filter({ hasText: 'הורדת הפריט' }).locator('kbd')).toHaveText('D');
     await expect(dialog.getByRole('button', { name: 'סגירת רשימת הקיצורים' })).toBeFocused();

@@ -1,26 +1,28 @@
 /* ==========================================================================
-   גלריית שמחת התורה — מערכת העיצוב "קטלוג"
+   גלריית שמחת התורה — מערכת העיצוב "ההקפות"
    --------------------------------------------------------------------------
-   שכבת היסוד המשותפת לשני הדפים (index.html ו-admin.html).
+   שכבת היסוד המשותפת לשני הדפים (index.html ו-admin.html). המעגל, מדף
+   האירועים, הסרגל הצף והאנימציות הגדולות נמצאים ב-hakafot.css.
 
    עקרונות:
-   • התמונה מובילה. אין מעברי צבע, זוהר או קופסאות צבעוניות מאחורי מדיה.
-   • ההיררכיה נבנית מטיפוגרפיה: גודל, משקל, ומעבר בין סריף (Frank Ruhl
-     Libre) לסנס (Assistant). שתי משפחות בלבד, ומספרים ב-tabular-nums.
-   • דיו אחד של צבע: הפליז (--accent) מסמן פעולה ומצב נוכחי בלבד. צבעי מצב
-     מופיעים רק במקום שיש להם משמעות.
-   • קווי שיער במקום קופסאות. פאנלים שטוחים, קו אחד וללא צל; צל רק לשכבות
-     צפות. במצב כהה העומק נבנה מקו הבהקה עליון (--highlight).
-   • תנועה שקטה: דהייה והזזה של עד 8px, תקרה של 280ms, משפחת האטה אחת.
-     prefers-reduced-motion מכבה הכול.
-   • עיטור יחיד — ה"סרגל" (.rule-sargel), ורק במקומות המותרים.
+   • התמונה מובילה. הצבע והתנועה מקיפים אותה, ואינם מכסים אותה.
+   • ארבעה חוטים, "תכלת וארגמן ותולעת שני ושש" (שמות כ"ה, ד), על רקע ארגמן
+     עמוק או על שש בהיר. התכלת (--accent) מסמנת פעולה ומצב נוכחי; שאר
+     החוטים לעיטור ולסימון. צבעי מצב מופיעים רק במקום שיש להם משמעות.
+   • היררכיה מטיפוגרפיה: כותרות ב-Noto Serif Hebrew וממשק ב-IBM Plex Sans
+     Hebrew. שתי משפחות בלבד, ומספרים ב-tabular-nums.
+   • צורות עגולות, קו שיער, וצל רק לשכבות צפות. במצב כהה העומק נבנה מקו
+     הבהקה עליון (--highlight).
+   • תנועה: בממשק היומיומי קצרה (עד 280ms); הגדולה שמורה למעגל, לפתיחת
+     תמונה ולהחלפת המצב. html[data-motion="calm"] ו-prefers-reduced-motion
+     מכבים אותה.
 
-   שני מצבי תצוגה: :root הוא "חדר קריאה" (כהה), ו-html[data-theme="light"]
-   הוא "נייר". המצב הבהיר מגדיר מחדש רק את קבוצת האסימונים התלויה במצב.
+   שני מצבי תצוגה: :root הוא הכהה, ו-html[data-theme="light"] הבהיר. המצב
+   הבהיר מגדיר מחדש רק את קבוצת האסימונים התלויה במצב.
    כל צבע ברכיב מגיע מאסימון; אין ערכים קבועים ברכיבים ואין !important
    (מלבד הנעת־פחות, הדפסה וסמן המסך הגדול).
 
-   סדר הטעינה: styles.css → (admin.css) → tailwind.generated.css. Tailwind
+   סדר הטעינה: styles.css → (admin.css) → hakafot.css → tailwind.generated.css. Tailwind
    נטען אחרון, ולכן:
    • .hidden של Tailwind חייב לגבור — אין display בסלקטור חזק ממחלקה אחת על
      רכיב שעשוי להיות מוסתר. לכל רכיב שמוסתר במאפיין hidden יש בן־זוג
@@ -46,27 +48,27 @@
    ========================================================================== */
 
 :root {
-  --p-white: 255 255 255; --p-black: 18 17 16;
-  --p-slate-50: 250 248 244; --p-slate-100: 241 236 227; --p-slate-200: 203 195 182; --p-slate-300: 189 180 166; --p-slate-400: 163 154 140; --p-slate-500: 145 137 124; --p-slate-600: 98 91 82; --p-slate-700: 45 42 38; --p-slate-800: 35 33 30; --p-slate-900: 26 25 23; --p-slate-950: 18 17 16;
-  --p-amber-50: 251 246 236; --p-amber-100: 245 233 210; --p-amber-200: 235 214 176; --p-amber-300: 221 189 135; --p-amber-400: 210 174 114; --p-amber-500: 196 156 92; --p-amber-600: 150 113 58; --p-amber-700: 116 86 42; --p-amber-800: 84 63 32; --p-amber-900: 52 40 22; --p-amber-950: 32 25 14;
-  --p-red-50: 253 242 240; --p-red-100: 250 224 220; --p-red-200: 242 192 184; --p-red-300: 236 160 150; --p-red-400: 229 138 126; --p-red-500: 214 112 98; --p-red-600: 160 64 52; --p-red-700: 126 50 41; --p-red-800: 92 38 32; --p-red-900: 58 26 22; --p-red-950: 36 17 14;
-  --p-emerald-50: 239 248 242; --p-emerald-100: 214 236 222; --p-emerald-200: 176 218 189; --p-emerald-300: 150 205 167; --p-emerald-400: 127 191 148; --p-emerald-500: 98 168 122; --p-emerald-600: 54 112 77; --p-emerald-700: 42 86 60; --p-emerald-800: 32 64 45; --p-emerald-900: 22 42 30; --p-emerald-950: 13 26 18;
-  --p-cyan-50: 238 246 249; --p-cyan-100: 214 233 240; --p-cyan-200: 176 211 225; --p-cyan-300: 141 180 214; --p-cyan-400: 118 168 196; --p-cyan-500: 92 148 176; --p-cyan-600: 54 108 132; --p-cyan-700: 42 84 104; --p-cyan-800: 32 62 77; --p-cyan-900: 22 40 50; --p-cyan-950: 13 25 31;
-  --p-blue-50: 240 245 251; --p-blue-100: 221 233 246; --p-blue-200: 187 211 236; --p-blue-300: 150 186 226; --p-blue-400: 126 166 214; --p-blue-500: 100 142 196; --p-blue-600: 56 94 146; --p-blue-700: 44 74 116; --p-blue-800: 34 56 88; --p-blue-900: 24 37 58; --p-blue-950: 15 23 36;
-  --p-purple-50: 246 243 251; --p-purple-100: 233 227 245; --p-purple-200: 212 202 236; --p-purple-300: 196 182 226; --p-purple-400: 183 166 214; --p-purple-500: 156 136 196; --p-purple-600: 104 86 146; --p-purple-700: 82 68 116; --p-purple-800: 62 52 88; --p-purple-900: 40 34 58; --p-purple-950: 25 21 36;
-  --p-orange-50: 252 244 236; --p-orange-100: 248 228 208; --p-orange-200: 240 200 160; --p-orange-300: 234 180 130; --p-orange-400: 228 166 112; --p-orange-500: 214 138 78; --p-orange-600: 160 88 40; --p-orange-700: 126 68 32; --p-orange-800: 92 50 25; --p-orange-900: 58 33 18; --p-orange-950: 36 21 12;
+  --p-white: 255 255 255; --p-black: 21 10 24;
+  --p-slate-50: 251 246 254; --p-slate-100: 239 235 242; --p-slate-200: 199 193 203; --p-slate-300: 185 178 189; --p-slate-400: 159 152 164; --p-slate-500: 142 135 147; --p-slate-600: 96 89 100; --p-slate-700: 45 41 47; --p-slate-800: 35 32 38; --p-slate-900: 27 24 29; --p-slate-950: 19 16 20;
+  --p-amber-50: 240 248 255; --p-amber-100: 217 237 255; --p-amber-200: 184 222 254; --p-amber-300: 140 201 251; --p-amber-400: 121 187 241; --p-amber-500: 97 171 228; --p-amber-600: 27 127 192; --p-amber-700: 7 97 151; --p-amber-800: 1 71 113; --p-amber-900: 0 45 74; --p-amber-950: 0 28 50;
+  --p-red-50: 255 241 241; --p-red-100: 255 222 222; --p-red-200: 254 185 187; --p-red-300: 253 147 153; --p-red-400: 241 127 135; --p-red-500: 224 101 111; --p-red-600: 167 52 67; --p-red-700: 135 37 51; --p-red-800: 104 22 35; --p-red-900: 73 6 19; --p-red-950: 51 0 9;
+  --p-emerald-50: 222 255 236; --p-emerald-100: 195 243 216; --p-emerald-200: 165 221 190; --p-emerald-300: 144 206 172; --p-emerald-400: 124 191 155; --p-emerald-500: 91 169 129; --p-emerald-600: 35 114 79; --p-emerald-700: 20 89 59; --p-emerald-800: 6 67 43; --p-emerald-900: 0 45 27; --p-emerald-950: 0 29 15;
+  --p-cyan-50: 226 250 255; --p-cyan-100: 187 240 251; --p-cyan-200: 154 217 230; --p-cyan-300: 113 189 204; --p-cyan-400: 91 175 191; --p-cyan-500: 55 155 173; --p-cyan-600: 12 113 129; --p-cyan-700: 7 88 101; --p-cyan-800: 1 66 76; --p-cyan-900: 0 43 51; --p-cyan-950: 0 27 33;
+  --p-blue-50: 239 245 255; --p-blue-100: 219 232 255; --p-blue-200: 184 209 253; --p-blue-300: 145 183 250; --p-blue-400: 122 162 236; --p-blue-500: 95 138 219; --p-blue-600: 54 91 160; --p-blue-700: 40 71 130; --p-blue-800: 27 53 103; --p-blue-900: 14 35 75; --p-blue-950: 5 21 53;
+  --p-purple-50: 255 239 251; --p-purple-100: 254 217 246; --p-purple-200: 248 185 235; --p-purple-300: 233 164 219; --p-purple-400: 221 147 206; --p-purple-500: 197 115 182; --p-purple-600: 141 65 129; --p-purple-700: 114 49 104; --p-purple-800: 89 34 81; --p-purple-900: 62 18 55; --p-purple-950: 42 7 37;
+  --p-orange-50: 255 243 235; --p-orange-100: 255 225 206; --p-orange-200: 252 194 156; --p-orange-300: 239 177 135; --p-orange-400: 230 164 119; --p-orange-500: 211 139 88; --p-orange-600: 162 87 25; --p-orange-700: 129 67 11; --p-orange-800: 98 47 0; --p-orange-900: 65 29 0; --p-orange-950: 44 17 0;
 }
 
 html[data-theme="light"] {
-  --p-white: 27 25 22; --p-black: 255 255 255;
-  --p-slate-50: 27 25 22; --p-slate-100: 33 31 28; --p-slate-200: 58 53 47; --p-slate-300: 69 64 58; --p-slate-400: 92 85 75; --p-slate-500: 107 99 87; --p-slate-600: 143 135 122; --p-slate-700: 230 225 215; --p-slate-800: 239 235 227; --p-slate-900: 255 255 255; --p-slate-950: 246 243 237;
-  --p-amber-50: 32 25 14; --p-amber-100: 52 40 22; --p-amber-200: 84 63 32; --p-amber-300: 126 81 24; --p-amber-400: 140 90 28; --p-amber-500: 146 94 29; --p-amber-600: 196 156 92; --p-amber-700: 235 214 176; --p-amber-800: 245 233 210; --p-amber-900: 251 246 236; --p-amber-950: 252 249 243;
-  --p-red-50: 36 17 14; --p-red-100: 58 26 22; --p-red-200: 92 38 32; --p-red-300: 138 46 36; --p-red-400: 168 56 44; --p-red-500: 176 62 50; --p-red-600: 214 112 98; --p-red-700: 242 192 184; --p-red-800: 250 224 220; --p-red-900: 253 242 240; --p-red-950: 254 248 247;
-  --p-emerald-50: 13 26 18; --p-emerald-100: 22 42 30; --p-emerald-200: 32 64 45; --p-emerald-300: 38 88 57; --p-emerald-400: 47 107 69; --p-emerald-500: 52 114 75; --p-emerald-600: 98 168 122; --p-emerald-700: 176 218 189; --p-emerald-800: 214 236 222; --p-emerald-900: 239 248 242; --p-emerald-950: 246 251 248;
-  --p-cyan-50: 13 25 31; --p-cyan-100: 22 40 50; --p-cyan-200: 32 62 77; --p-cyan-300: 34 82 102; --p-cyan-400: 40 98 122; --p-cyan-500: 44 104 130; --p-cyan-600: 92 148 176; --p-cyan-700: 176 211 225; --p-cyan-800: 214 233 240; --p-cyan-900: 238 246 249; --p-cyan-950: 246 250 252;
-  --p-blue-50: 15 23 36; --p-blue-100: 24 37 58; --p-blue-200: 34 56 88; --p-blue-300: 38 72 112; --p-blue-400: 45 95 138; --p-blue-500: 48 100 146; --p-blue-600: 100 142 196; --p-blue-700: 187 211 236; --p-blue-800: 221 233 246; --p-blue-900: 240 245 251; --p-blue-950: 247 249 253;
-  --p-purple-50: 25 21 36; --p-purple-100: 40 34 58; --p-purple-200: 62 52 88; --p-purple-300: 74 60 110; --p-purple-400: 91 74 134; --p-purple-500: 98 80 142; --p-purple-600: 156 136 196; --p-purple-700: 212 202 236; --p-purple-800: 233 227 245; --p-purple-900: 246 243 251; --p-purple-950: 250 248 253;
-  --p-orange-50: 36 21 12; --p-orange-100: 58 33 18; --p-orange-200: 92 50 25; --p-orange-300: 120 62 26; --p-orange-400: 150 76 30; --p-orange-500: 158 80 32; --p-orange-600: 214 138 78; --p-orange-700: 240 200 160; --p-orange-800: 248 228 208; --p-orange-900: 252 244 236; --p-orange-950: 253 249 245;
+  --p-white: 27 16 48; --p-black: 255 255 255;
+  --p-slate-50: 27 24 29; --p-slate-100: 33 30 35; --p-slate-200: 56 52 59; --p-slate-300: 68 63 71; --p-slate-400: 89 83 94; --p-slate-500: 104 97 109; --p-slate-600: 140 133 146; --p-slate-700: 228 223 232; --p-slate-800: 238 233 241; --p-slate-900: 255 255 255; --p-slate-950: 246 241 249;
+  --p-amber-50: 0 28 50; --p-amber-100: 0 45 74; --p-amber-200: 1 71 113; --p-amber-300: 7 97 151; --p-amber-400: 15 108 166; --p-amber-500: 18 113 173; --p-amber-600: 97 171 228; --p-amber-700: 184 222 254; --p-amber-800: 217 237 255; --p-amber-900: 240 248 255; --p-amber-950: 245 250 255;
+  --p-red-50: 51 0 9; --p-red-100: 73 6 19; --p-red-200: 104 22 35; --p-red-300: 140 40 54; --p-red-400: 168 53 68; --p-red-500: 177 57 73; --p-red-600: 224 101 111; --p-red-700: 254 185 187; --p-red-800: 255 222 222; --p-red-900: 255 241 241; --p-red-950: 255 248 248;
+  --p-emerald-50: 0 29 15; --p-emerald-100: 0 45 27; --p-emerald-200: 6 67 43; --p-emerald-300: 20 90 60; --p-emerald-400: 31 109 74; --p-emerald-500: 35 116 80; --p-emerald-600: 91 169 129; --p-emerald-700: 165 221 190; --p-emerald-800: 195 243 216; --p-emerald-900: 222 255 236; --p-emerald-950: 237 255 244;
+  --p-cyan-50: 0 27 33; --p-cyan-100: 0 43 51; --p-cyan-200: 1 66 76; --p-cyan-300: 5 85 98; --p-cyan-400: 5 102 117; --p-cyan-500: 9 108 124; --p-cyan-600: 55 155 173; --p-cyan-700: 154 217 230; --p-cyan-800: 187 240 251; --p-cyan-900: 226 250 255; --p-cyan-950: 239 252 255;
+  --p-blue-50: 5 21 53; --p-blue-100: 14 35 75; --p-blue-200: 27 53 103; --p-blue-300: 38 68 126; --p-blue-400: 53 89 157; --p-blue-500: 56 94 164; --p-blue-600: 95 138 219; --p-blue-700: 184 209 253; --p-blue-800: 219 232 255; --p-blue-900: 239 245 255; --p-blue-950: 246 249 255;
+  --p-purple-50: 42 7 37; --p-purple-100: 62 18 55; --p-purple-200: 89 34 81; --p-purple-300: 104 43 94; --p-purple-400: 125 56 114; --p-purple-500: 134 61 122; --p-purple-600: 197 115 182; --p-purple-700: 248 185 235; --p-purple-800: 254 217 246; --p-purple-900: 255 239 251; --p-purple-950: 255 246 253;
+  --p-orange-50: 44 17 0; --p-orange-100: 65 29 0; --p-orange-200: 98 47 0; --p-orange-300: 121 62 7; --p-orange-400: 148 79 19; --p-orange-500: 155 83 23; --p-orange-600: 211 139 88; --p-orange-700: 252 194 156; --p-orange-800: 255 225 206; --p-orange-900: 255 243 235; --p-orange-950: 255 248 244;
 }
 
 
@@ -74,124 +76,140 @@ html[data-theme="light"] {
    §2 — אסימונים
    ========================================================================== */
 
-/* --- 2.1 אסימונים תלויי מצב: "חדר קריאה" (כהה, ברירת המחדל) --- */
+/* הפלטה: "תכלת וארגמן ותולעת שני ושש". ארגמן עמוק הוא הלילה והדיו, תכלת הוא
+   צבע הפעולה היחיד, תולעת שני שמור למועדף, ל"חדש" ולאזהרה, ושש הוא הנייר. */
+
+/* --- 2.1 אסימונים תלויי מצב: "ליל ההקפות" (כהה, ברירת המחדל) --- */
 :root {
   color-scheme: dark;
 
+  /* ארבעת החומרים, לחוטי המעגל ולמשטחים צבועים */
+  --tekhelet: #4DBDFF;
+  --argaman: #C04FB0;
+  --shani: #FF5266;
+  --shesh: #F6F0FF;
+
   /* משטחים */
-  --bg: #121110;
-  --surface: #1A1917;
-  --surface-2: #23211E;
-  --surface-3: #2D2A26;
-  --surface-raised: #1F1D1A;
-  --surface-inset: #0D0C0B;
-  --highlight: rgba(241, 236, 227, .04);
+  --bg: #150A18;
+  --surface: #1E1022;
+  --surface-2: #291830;
+  --surface-3: #36223E;
+  --surface-raised: #24142A;
+  --surface-inset: #0F0612;
+  --highlight: rgba(246, 240, 255, .05);
 
   /* קווים */
-  --line: rgba(241, 236, 227, .09);
-  --line-strong: rgba(241, 236, 227, .18);
-  --line-input: #787165;
-  --line-accent: rgba(210, 174, 114, .55);
+  --line: rgba(246, 240, 255, .10);
+  --line-strong: rgba(246, 240, 255, .20);
+  --line-input: #83728F;
+  --line-accent: rgba(77, 189, 255, .55);
 
   /* דיו */
-  --ink-1: #F1ECE3;
-  --ink-2: #CBC3B6;
-  --ink-3: #A39A8C;
-  --ink-4: #918979;
+  --ink-1: #F6F0FF;
+  --ink-2: #D5C9E0;
+  --ink-3: #B2A3C0;
+  --ink-4: #9C8CAB;
 
-  /* פליז — סולם האינטראקציה */
-  --accent: #D2AE72;
-  --accent-strong: #DDBD87;
-  --accent-press: #C29C5E;
-  --on-accent: #17120A;
-  --accent-ink: #D2AE72;
-  --accent-tint-1: rgba(210, 174, 114, .08);
-  --accent-tint-2: rgba(210, 174, 114, .14);
-  --accent-tint-3: rgba(210, 174, 114, .24);
+  /* תכלת — סולם האינטראקציה */
+  --accent: #4DBDFF;
+  --accent-strong: #7BD0FF;
+  --accent-press: #2CA4EA;
+  --on-accent: #06131F;
+  --accent-ink: #72CBFF;
+  --accent-tint-1: rgba(77, 189, 255, .08);
+  --accent-tint-2: rgba(77, 189, 255, .15);
+  --accent-tint-3: rgba(77, 189, 255, .28);
 
   /* צבעי מצב */
-  --success: #7FBF94;
-  --warn: #E0B25C;
-  --danger: #E58A7E;
-  --info: #8DB4D6;
-  --violet: #B7A6D6;
-  --danger-fill: #E58A7E;
-  --on-status: #17120A;
-  --success-tint: rgba(127, 191, 148, .12);
-  --warn-tint: rgba(224, 178, 92, .12);
-  --danger-tint: rgba(229, 138, 126, .12);
-  --info-tint: rgba(141, 180, 214, .12);
-  --violet-tint: rgba(183, 166, 214, .12);
-  --success-line: rgba(127, 191, 148, .40);
-  --warn-line: rgba(224, 178, 92, .40);
-  --danger-line: rgba(229, 138, 126, .40);
-  --info-line: rgba(141, 180, 214, .40);
-  --violet-line: rgba(183, 166, 214, .40);
+  --success: #6FD6A5;
+  --warn: #F4BA62;
+  --danger: #FF8390;
+  --info: #8DB8FF;
+  --violet: #E895D8;
+  --danger-fill: #FF8390;
+  --on-status: #1A0710;
+  --success-tint: rgba(111, 214, 165, .13);
+  --warn-tint: rgba(244, 186, 98, .13);
+  --danger-tint: rgba(255, 131, 144, .13);
+  --info-tint: rgba(141, 184, 255, .13);
+  --violet-tint: rgba(232, 149, 216, .13);
+  --success-line: rgba(111, 214, 165, .42);
+  --warn-line: rgba(244, 186, 98, .42);
+  --danger-line: rgba(255, 131, 144, .42);
+  --info-line: rgba(141, 184, 255, .42);
+  --violet-line: rgba(232, 149, 216, .42);
 
   /* שכבות */
-  --overlay: rgba(10, 9, 8, .72);
-  --skeleton-shine: rgba(241, 236, 227, .05);
-  --shadow-1: 0 1px 2px rgba(0, 0, 0, .35);
-  --shadow-2: 0 8px 24px -8px rgba(0, 0, 0, .55);
-  --shadow-3: 0 24px 64px -16px rgba(0, 0, 0, .7);
-  --select-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23A39A8C' stroke-width='2.25' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  --overlay: rgba(13, 5, 16, .76);
+  --glass: rgba(30, 16, 34, .82);
+  --skeleton-shine: rgba(246, 240, 255, .07);
+  --shadow-1: 0 1px 2px rgba(6, 1, 8, .40);
+  --shadow-2: 0 10px 28px -10px rgba(6, 1, 8, .65);
+  --shadow-3: 0 28px 70px -18px rgba(6, 1, 8, .80);
+  --select-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23B2A3C0' stroke-width='2.25' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
 }
 
-/* --- 2.2 אסימונים תלויי מצב: "נייר" (בהיר) --- */
+/* --- 2.2 אסימונים תלויי מצב: "שש" (בהיר) --- */
 html[data-theme="light"] {
   color-scheme: light;
 
-  --bg: #F6F3ED;
+  --tekhelet: #0A66BA;
+  --argaman: #86246F;
+  --shani: #D01F3C;
+  --shesh: #FFFFFF;
+
+  --bg: #F5F6FB;
   --surface: #FFFFFF;
-  --surface-2: #EFEBE3;
-  --surface-3: #E6E1D7;
+  --surface-2: #EAECF5;
+  --surface-3: #DCDFEC;
   --surface-raised: #FFFFFF;
-  --surface-inset: #ECE7DE;
-  --highlight: rgba(255, 255, 255, .7);
+  --surface-inset: #E4E7F2;
+  --highlight: rgba(255, 255, 255, .8);
 
-  --line: rgba(27, 25, 22, .10);
-  --line-strong: rgba(27, 25, 22, .20);
-  --line-input: #8A7F70;
-  --line-accent: rgba(140, 90, 28, .50);
+  --line: rgba(35, 17, 60, .12);
+  --line-strong: rgba(35, 17, 60, .22);
+  --line-input: #81789A;
+  --line-accent: rgba(10, 92, 170, .48);
 
-  --ink-1: #1B1916;
-  --ink-2: #45403A;
-  --ink-3: #5C554B;
-  --ink-4: #6B6357;
+  --ink-1: #1C0F33;
+  --ink-2: #41355A;
+  --ink-3: #594D72;
+  --ink-4: #675C7F;
 
-  --accent: #8C5A1C;
-  --accent-strong: #7A4E17;
-  --accent-press: #6A4313;
+  --accent: #0A5CAA;
+  --accent-strong: #084B8C;
+  --accent-press: #063C72;
   --on-accent: #FFFFFF;
-  --accent-ink: #7E5118;
-  --accent-tint-1: rgba(140, 90, 28, .06);
-  --accent-tint-2: rgba(140, 90, 28, .11);
-  --accent-tint-3: rgba(140, 90, 28, .20);
+  --accent-ink: #09539B;
+  --accent-tint-1: rgba(10, 92, 170, .06);
+  --accent-tint-2: rgba(10, 92, 170, .11);
+  --accent-tint-3: rgba(10, 92, 170, .22);
 
-  --success: #2F6B45;
-  --warn: #7F5300;
-  --danger: #A8382C;
-  --info: #2D5F8A;
-  --violet: #5B4A86;
-  --danger-fill: #A8382C;
+  --success: #17694A;
+  --warn: #7E4E00;
+  --danger: #B3172F;
+  --info: #2B4FA6;
+  --violet: #7A1F66;
+  --danger-fill: #B3172F;
   --on-status: #FFFFFF;
-  --success-tint: rgba(47, 107, 69, .09);
-  --warn-tint: rgba(127, 83, 0, .09);
-  --danger-tint: rgba(168, 56, 44, .09);
-  --info-tint: rgba(45, 95, 138, .09);
-  --violet-tint: rgba(91, 74, 134, .09);
-  --success-line: rgba(47, 107, 69, .35);
-  --warn-line: rgba(127, 83, 0, .35);
-  --danger-line: rgba(168, 56, 44, .35);
-  --info-line: rgba(45, 95, 138, .35);
-  --violet-line: rgba(91, 74, 134, .35);
+  --success-tint: rgba(23, 105, 74, .09);
+  --warn-tint: rgba(126, 78, 0, .09);
+  --danger-tint: rgba(179, 23, 47, .08);
+  --info-tint: rgba(43, 79, 166, .09);
+  --violet-tint: rgba(122, 31, 102, .08);
+  --success-line: rgba(23, 105, 74, .36);
+  --warn-line: rgba(126, 78, 0, .36);
+  --danger-line: rgba(179, 23, 47, .36);
+  --info-line: rgba(43, 79, 166, .36);
+  --violet-line: rgba(122, 31, 102, .36);
 
-  --overlay: rgba(27, 25, 22, .48);
-  --skeleton-shine: rgba(255, 255, 255, .55);
-  --shadow-1: 0 1px 2px rgba(27, 25, 22, .08);
-  --shadow-2: 0 10px 28px -12px rgba(27, 25, 22, .22), 0 1px 2px rgba(27, 25, 22, .06);
-  --shadow-3: 0 28px 64px -20px rgba(27, 25, 22, .30);
-  --select-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%235C554B' stroke-width='2.25' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  --overlay: rgba(28, 15, 51, .52);
+  --glass: rgba(255, 255, 255, .88);
+  --skeleton-shine: rgba(255, 255, 255, .6);
+  --shadow-1: 0 1px 2px rgba(35, 17, 60, .08);
+  --shadow-2: 0 12px 30px -14px rgba(35, 17, 60, .28), 0 1px 2px rgba(35, 17, 60, .06);
+  --shadow-3: 0 30px 70px -22px rgba(35, 17, 60, .36);
+  --select-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23594D72' stroke-width='2.25' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
 }
 
 /* --- 2.3 כינויים, אסימונים קבועים, צורה, ריווח, טיפוגרפיה ותנועה ---
@@ -216,30 +234,30 @@ html[data-theme="light"] {
   --cyan-line: var(--info-line);
 
   /* מדיה — "תמונה היא תמונה": אינם משתנים בין המצבים */
-  --media-scrim: linear-gradient(to top, rgba(12, 11, 10, .74), rgba(12, 11, 10, 0) 58%);
+  --media-scrim: linear-gradient(to top, rgba(21, 8, 26, .82), rgba(21, 8, 26, 0) 58%);
   --media-ink: #FFFFFF;
-  --media-chip: rgba(18, 17, 16, .72);
-  --media-chip-line: rgba(255, 255, 255, .14);
+  --media-chip: rgba(26, 11, 31, .74);
+  --media-chip-line: rgba(255, 255, 255, .18);
   /* קולנוע — התצוגה המלאה כהה תמיד */
-  --cinema-bg: #0B0A09;
-  --cinema-panel: rgba(20, 19, 17, .88);
-  --cinema-line: rgba(237, 232, 223, .12);
-  --cinema-ink: #EDE8DF;
-  --cinema-ink-2: #A8A093;
-  --cinema-button: rgba(237, 232, 223, .08);
-  --cinema-button-hover: rgba(237, 232, 223, .16);
-  --cinema-accent: #D2AE72;
-  --cinema-danger: #E58A7E;
-  --cinema-focus: 0 0 0 2px #0B0A09, 0 0 0 4px #D2AE72;
+  --cinema-bg: #0C050E;
+  --cinema-panel: rgba(30, 14, 35, .88);
+  --cinema-line: rgba(246, 240, 255, .14);
+  --cinema-ink: #F6F0FF;
+  --cinema-ink-2: #B9ABC6;
+  --cinema-button: rgba(246, 240, 255, .09);
+  --cinema-button-hover: rgba(246, 240, 255, .18);
+  --cinema-accent: #72CBFF;
+  --cinema-danger: #FF8390;
+  --cinema-focus: 0 0 0 2px #0C050E, 0 0 0 4px #72CBFF;
   /* הדפסה — קבועים בכוונה, כי סולם --p-* מתהפך */
-  --album-ink: #1B1916;
-  --album-ink-2: #45403A;
-  --album-ink-3: #5C554B;
-  --album-accent: #7E5118;
+  --album-ink: #1C0F33;
+  --album-ink-2: #41355A;
+  --album-ink-3: #594D72;
+  --album-accent: #09539B;
 
   /* גופנים */
-  --font-sans: "Assistant", system-ui, -apple-system, "Segoe UI", Arial, sans-serif;
-  --font-serif: "Frank Ruhl Libre", "David", "Times New Roman", serif;
+  --font-sans: "IBM Plex Sans Hebrew", "Assistant", system-ui, -apple-system, "Segoe UI", Arial, sans-serif;
+  --font-serif: "Noto Serif Hebrew", "Frank Ruhl Libre", "David", "Times New Roman", serif;
   --font-mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
 
   /* סולם הטיפוגרפיה (גודל / גובה שורה) */
@@ -255,23 +273,25 @@ html[data-theme="light"] {
   --t-cinema: clamp(1.25rem, 1rem + 1vw, 2rem);
 
   /* צורה */
-  --r-xs: 4px; --r-sm: 6px; --r-md: 10px; --r-lg: 14px; --r-xl: 20px; --r-pill: 999px;
+  --r-xs: 5px; --r-sm: 8px; --r-md: 12px; --r-lg: 18px; --r-xl: 26px; --r-pill: 999px;
   /* ריווח */
   --s-1: 4px; --s-2: 8px; --s-3: 12px; --s-4: 16px; --s-5: 24px; --s-6: 32px; --s-7: 48px; --s-8: 64px; --s-9: 96px;
   --gutter: clamp(16px, 3vw, 40px);
   --measure: 68ch;
-  --page-max: 1520px;
+  --page-max: 1680px;
   /* פקדים */
   --control-sm: 32px; --control: 40px; --control-lg: 48px; --control-touch: 44px;
   /* מסגרת: גובה הכותרת שווה לגובהה האמיתי (top:0) */
   --header-h: 64px;
   --fab-size: 46px; --fab-gap: 10px; --fab-edge: 20px;
-  --rail-w: 280px; --timeline-w: 128px; --sidebar-w: 264px;
+  --timeline-w: 128px; --sidebar-w: 264px;
   /* פוקוס */
   --focus-ring: 0 0 0 2px var(--bg), 0 0 0 4px var(--accent);
   --focus-ring-inset: inset 0 0 0 2px var(--accent), inset 0 0 0 4px var(--bg);
 
-  /* תנועה — תקרה של 280ms */
+  /* תנועה. --spring היא עקומת הקפיץ של האתר (linear() מדגמת קפיץ אמיתי) */
+  --spring: linear(0, .009, .037 2.1%, .156 4.7%, .688 13.8%, .888 18.6%, 1.012 23.9%, 1.049 27.4%, 1.062 31.4%, 1.053 38.2%, 1.009 54.6%, .998 66.4%, 1);
+  --ease-swing: cubic-bezier(.16, 1, .3, 1);
   --ease-out: cubic-bezier(.2, .7, .2, 1);
   --ease-inout: cubic-bezier(.45, 0, .2, 1);
   --ease: var(--ease-out);
@@ -670,12 +690,6 @@ svg.lucide {
 .image-fallback[class*="w-10"] span,
 .image-fallback[class*="w-9"] span,
 .image-fallback[class*="w-8"] span { display: none; }
-
-/* הרקע הישן כבוי: אין שכבות קישוט קבועות */
-#bg-container,
-.aurora-orb,
-.bg-grid,
-.bg-grain { display: none; }
 
 .app-shell {
   display: flex;
@@ -1905,7 +1919,7 @@ html[data-api-environment="staging"] .env-ribbon {
    (כפתור ציר הזמן מתיישב מעליו לפי אותם אסימונים.) */
 .back-to-top {
   position: fixed;
-  inset-block-end: var(--fab-edge);
+  inset-block-end: calc(var(--fab-edge) + var(--dock-lift, 0px));
   inset-inline-end: var(--fab-edge);
   z-index: 45;
   display: grid;
@@ -1948,7 +1962,7 @@ html[data-api-environment="staging"] .env-ribbon {
   --toast-line: var(--success);
   --toast-tint: var(--success-tint);
   position: fixed;
-  inset-block-end: 22px;
+  inset-block-end: calc(22px + var(--dock-space, 0px));
   inset-inline: 0;
   z-index: 200;
   display: flex;
@@ -2922,9 +2936,9 @@ iframe.conversation-viewer-media {
 }
 
 /* ---------- פריסת הדף (main.gallery-layout) ----------
-   עד 1023px: עמודה אחת. מ-1024px: עמודת התיקיות ועמודת הגלריה.
-   מ-1200px ועם data-timeline (gallery-timeline-ui.js): עמודה שלישית לציר הזמן
-   בצד הסוף — שמאל ב-RTL. נקודת המעבר 1199/1200 תואמת את COMPACT_QUERY שב-JS. */
+   המעגל, מתחתיו מדף האירועים לכל הרוחב, ואז הגלריה. מ-1200px ועם data-timeline
+   (gallery-timeline-ui.js): עמודה לציר הזמן בצד הסוף — שמאל ב-RTL. נקודת המעבר
+   1199/1200 תואמת את COMPACT_QUERY שב-JS. */
 .gallery-layout {
   display: grid;
   inline-size: 100%;
@@ -2933,30 +2947,21 @@ iframe.conversation-viewer-media {
     "hero"
     "rail"
     "stage";
-  row-gap: 20px;
-  padding-block-end: var(--s-8);
+  row-gap: 24px;
+  padding-block-end: calc(var(--dock-space) + var(--s-6));
 }
 .gallery-hero { grid-area: hero; }
 .folder-rail { grid-area: rail; min-inline-size: 0; }
 .gallery-stage { grid-area: stage; min-inline-size: 0; }
 
-@media (min-width: 1024px) {
-  .gallery-layout {
-    grid-template-columns: var(--rail-w) minmax(0, 1fr);
-    grid-template-areas:
-      "hero hero"
-      "rail stage";
-    column-gap: 32px;
-    row-gap: 32px;
-  }
-}
-
 @media (min-width: 1200px) {
   .gallery-layout[data-timeline] {
-    grid-template-columns: var(--rail-w) minmax(0, 1fr) var(--timeline-w);
+    grid-template-columns: minmax(0, 1fr) var(--timeline-w);
     grid-template-areas:
-      "hero hero hero"
-      "rail stage timeline";
+      "hero hero"
+      "rail rail"
+      "stage timeline";
+    column-gap: 28px;
   }
 }
 
@@ -2989,6 +2994,7 @@ body.gallery-locked:not(.session-resolving) .gallery-hero,
 body.gallery-locked .folder-rail,
 body.gallery-locked .gallery-timeline,
 body.gallery-locked .gallery-toolbar,
+body.gallery-locked .dock,
 body.gallery-locked #photosGrid,
 body.gallery-locked #photosGrid[data-layout="masonry"],
 body.gallery-locked #galleryLoadMore,
@@ -2998,523 +3004,7 @@ body.gallery-locked #emptyState {
   display: none;
 }
 
-/* ---------- רצועת הכניסה (section.gallery-hero.home-intro) ---------- */
-/* כרטיס מוגבה עם זוהר פליז עדין בפינת הפתיחה ופס זהב דק בראשו. */
-.gallery-hero {
-  position: relative;
-  isolation: isolate;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 24px;
-  margin-block-start: 16px;
-  padding: 24px 20px;
-  overflow: hidden;
-  border: 1px solid var(--line);
-  border-radius: var(--r-xl);
-  background:
-    radial-gradient(90% 70% at 100% 0%, var(--accent-tint-2), transparent 70%),
-    radial-gradient(60% 60% at 0% 100%, var(--accent-tint-1), transparent 70%),
-    var(--surface-raised);
-  box-shadow: var(--shadow-2);
-}
-.gallery-hero::before {
-  content: "";
-  position: absolute;
-  inset-block-start: 0;
-  inset-inline: 0;
-  z-index: -1;
-  block-size: 3px;
-  background: linear-gradient(to left, var(--accent), var(--gold-line, var(--accent-tint-3)) 55%, transparent);
-}
-.entry-top,
-.entry-identity,
-.entry-naming {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-  min-inline-size: 0;
-}
-.entry-top { gap: 24px; }
-.entry-emblem { display: none; }
-.entry-title {
-  margin: 0;
-  font-family: var(--font-serif);
-  font-size: var(--t-display);
-  line-height: var(--lh-display);
-  font-weight: 500;
-  color: var(--ink-1);
-  letter-spacing: 0;
-  text-wrap: balance;
-}
-.entry-title strong {
-  font-weight: 500;
-  color: var(--accent-ink);
-}
-/* מעבר לחץ: החץ זז מעט קדימה (שמאלה ב-RTL). */
-.entry-door { box-shadow: 0 6px 18px -8px var(--accent); }
-.entry-door :is(i, svg) { transition: translate var(--dur-2) var(--ease-out); }
-.entry-door:hover :is(i, svg) { translate: -3px 0; }
-.entry-lede {
-  margin: 0;
-  max-inline-size: 46ch;
-  font-size: var(--t-body-lg);
-  line-height: var(--lh-body-lg);
-  color: var(--ink-2);
-  text-wrap: pretty;
-}
-.entry-cta {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 12px;
-}
-/* החץ ב-RTL כבר מצביע קדימה; אין היפוך. */
-.entry-door i[data-lucide],
-.entry-door svg.lucide {
-  inline-size: 18px;
-  block-size: 18px;
-}
-
-/* שבבי הנתונים — המראה עצמו מ-.stat-chip שבבסיס. */
-.entry-facts {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin: 0;
-}
-.entry-facts .stat-chip {
-  border-color: var(--line);
-  background-color: var(--surface);
-  box-shadow: var(--shadow-1);
-}
-.entry-facts .stat-chip dd { color: var(--accent-ink); }
-@media (max-width: 767px) {
-  .gallery-hero { padding: 22px 16px 16px; }
-  .entry-facts { gap: 6px; }
-  .entry-facts .stat-chip { padding-inline: 10px; }
-}
-.entry-facts dd {
-  margin: 0;
-  font-variant-numeric: tabular-nums;
-}
-
-@media (min-width: 768px) {
-  .gallery-hero { margin-block-start: 24px; padding: 36px; }
-}
-@media (min-width: 1024px) {
-  .gallery-hero {
-    grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
-    gap: 48px;
-    align-items: center;
-  }
-}
-@media (min-width: 1200px) {
-  .gallery-hero { margin-block-start: 32px; padding: 44px 48px; }
-}
-
-/* ---------- פסיפס הרגעים (#heroMosaic) ----------
-   גובה קבוע בכל מצב: ריק, חלקי או מלא — הבדיקות משוות את offsetHeight
-   של הפסיפס הריק לזה של המלא. האריח הראשון תופס את שתי השורות, כך שגם
-   בשני אריחים בלבד תחתיתו היא תחתית הפסיפס. */
-.hero-mosaic {
-  /* position: relative — האריחים נמדדים ב-offsetTop ביחס לפסיפס עצמו */
-  position: relative;
-  display: grid;
-  grid-template-columns: 2fr 1fr 1fr;
-  grid-template-rows: repeat(2, minmax(0, 1fr));
-  gap: 6px;
-  block-size: clamp(240px, 62vw, 280px);
-  min-inline-size: 0;
-  overflow: hidden;
-}
-.hero-mosaic:empty {
-  background: var(--surface-inset);
-  border-radius: var(--r-lg);
-}
-.hero-mosaic > span {
-  position: relative;
-  min-inline-size: 0;
-  min-block-size: 0;
-  overflow: hidden;
-  border-radius: var(--r-md);
-  background: var(--surface-3);
-  box-shadow: var(--shadow-1);
-  animation: fade-only var(--dur-4) var(--ease-out) both;
-  animation-delay: calc(var(--tile-index, 0) * 60ms);
-}
-/* מסגרת פנימית דקה שמפרידה את התמונה מהרקע בשני המצבים. */
-.hero-mosaic > span::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .08);
-  pointer-events: none;
-}
-.hero-mosaic > span:first-child { border-start-start-radius: var(--r-lg); border-end-start-radius: var(--r-lg); }
-.hero-mosaic > span:nth-child(3) { border-start-end-radius: var(--r-lg); }
-.hero-mosaic > span:nth-child(5) { border-end-end-radius: var(--r-lg); }
-.hero-mosaic > span:first-child { grid-row: 1 / -1; }
-.hero-mosaic > span img {
-  display: block;
-  inline-size: 100%;
-  block-size: 100%;
-  object-fit: cover;
-  transition: scale var(--dur-4) var(--ease-out);
-}
-@media (hover: hover) {
-  .hero-mosaic > span:hover img { scale: 1.04; }
-}
-/* החלפת אריח אקראית (hero-mosaic.js): התמונה החדשה נכנסת בדעיכה מעל הישנה. */
-.hero-mosaic > span img.hero-tile-incoming {
-  position: absolute;
-  inset: 0;
-  animation: fade-only 900ms var(--ease-out) both;
-}
-@media (min-width: 768px) {
-  .hero-mosaic { block-size: 320px; }
-}
-@media (min-width: 1024px) {
-  .hero-mosaic { block-size: clamp(340px, 30vw, 420px); }
-}
-
-/* ---------- רשימת התיקיות (aside.folder-rail) ---------- */
-.folder-panel {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-  min-inline-size: 0;
-}
-.collections-header {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-.collections-heading { display: flex; gap: 12px; min-inline-size: 0; }
-.collections-emblem { display: none; }
-.collections-kicker { margin: 0 0 6px; }
-.collections-title {
-  margin: 0;
-  font-family: var(--font-serif);
-  font-size: var(--t-h2);
-  line-height: var(--lh-h2);
-  font-weight: 500;
-  color: var(--ink-1);
-  text-wrap: balance;
-}
-.collections-copy {
-  margin: 6px 0 0;
-  font-size: var(--t-small);
-  line-height: var(--lh-small);
-  color: var(--ink-3);
-}
-.collections-summary {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  font-size: var(--t-small);
-  line-height: var(--lh-small);
-}
-.collections-stat {
-  display: inline-flex;
-  align-items: baseline;
-  gap: 4px;
-  color: var(--ink-3);
-}
-.collections-stat strong {
-  font-weight: 700;
-  color: var(--ink-1);
-  font-variant-numeric: tabular-nums;
-}
-.collections-stat-divider {
-  inline-size: 1px;
-  block-size: 14px;
-  background: var(--line-strong);
-}
-
-/* רשימת הכרטיסים — gallery.js (_doRenderFolders) ממלא את #folderList. */
-.collections-grid {
-  display: flex;
-  flex-direction: column;
-  gap: 0;
-  min-inline-size: 0;
-}
-
-/* שורת תיקייה. בלי קופסה: קו שיער בתחתית, ומצב נבחר בקו פליז בצד ההתחלה. */
-.collection-card {
-  position: relative;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-block-size: 52px;
-  border-block-end: 1px solid var(--line);
-  border-radius: var(--r-sm);
-  color: var(--ink-1);
-  transition: background-color var(--dur-1) var(--ease-out), box-shadow var(--dur-1) var(--ease-out);
-}
-.collection-card:hover { background-color: var(--surface-2); }
-.collection-card.is-active,
-.collection-card:has(.collection-card-main[aria-current="page"]) {
-  background-color: var(--accent-tint-1);
-  box-shadow: inset -2px 0 0 var(--accent);
-}
-.collection-card.is-active .collection-card-title,
-.collection-card-main[aria-current="page"] .collection-card-title {
-  color: var(--accent-ink);
-}
-.collection-card:has(.collection-card-children) { flex-wrap: wrap; }
-
-.collection-card-main {
-  flex: 1;
-  min-inline-size: 0;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 8px 10px;
-  border: 0;
-  border-radius: var(--r-sm);
-  background: none;
-  color: inherit;
-  font: inherit;
-  text-align: start;
-  cursor: pointer;
-}
-/* טבעת הפוקוס עוברת לכרטיס כולו. */
-.collection-card-main:focus-visible { box-shadow: none; }
-.collection-card:has(.collection-card-main:focus-visible) { box-shadow: var(--focus-ring); }
-
-.collection-card-icon {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 2px;
-  flex: none;
-  inline-size: 32px;
-  block-size: 32px;
-  border-radius: var(--r-sm);
-  color: var(--ink-3);
-}
-.collection-card-icon i[data-lucide],
-.collection-card-icon svg.lucide {
-  inline-size: 18px;
-  block-size: 18px;
-}
-/* סימן הענף ↳ (gallery.js מוסיף text-slate-600; הצבע ממופה דרך --p-*). */
-.collection-card-icon > span[aria-hidden="true"]:not(.folder-preview),
-.collection-card-branch {
-  color: var(--ink-4);
-  font-size: var(--t-small);
-}
-.collection-card-icon.has-cover { overflow: hidden; }
-.collection-card-cover {
-  display: block;
-  inline-size: 100%;
-  block-size: 100%;
-  object-fit: cover;
-  border-radius: var(--r-sm);
-}
-.collection-card-content {
-  flex: 1 1 auto;
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-  min-inline-size: 0;
-}
-/* השם המלא תמיד גלוי בעמודה: שם ארוך יורד לשורה נוספת ואינו נחתך ב"…". */
-.collection-card-title {
-  white-space: normal;
-  overflow-wrap: anywhere;
-  font-size: var(--t-body);
-  line-height: var(--lh-body);
-  font-weight: 600;
-  color: var(--ink-1);
-}
-.collection-card-meta {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: var(--t-small);
-  line-height: var(--lh-small);
-  color: var(--ink-3);
-}
-.collection-card-count {
-  display: inline-flex;
-  flex-direction: column;
-  align-items: end;
-  flex: none;
-  margin-inline-start: auto;
-  line-height: 1.2;
-}
-.collection-card-count strong {
-  font-size: var(--t-small);
-  font-weight: 700;
-  color: var(--ink-2);
-  font-variant-numeric: tabular-nums;
-}
-.collection-card-count small {
-  font-size: var(--t-micro);
-  color: var(--ink-3);
-}
-.collection-card .new-since-badge { flex: none; }
-
-.collection-card-actions {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  flex: none;
-  padding-inline-end: 4px;
-}
-.collection-card-actions:empty { display: none; }
-.folder-card-action {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  inline-size: 32px;
-  block-size: 32px;
-  padding: 0;
-  border: 0;
-  border-radius: var(--r-md);
-  background: transparent;
-  color: var(--ink-2);
-  cursor: pointer;
-  transition: background-color var(--dur-1) var(--ease-out), color var(--dur-1) var(--ease-out);
-}
-.folder-card-action:hover { background-color: var(--surface-3); color: var(--ink-1); }
-.folder-card-action:active { transform: translateY(1px); }
-.folder-card-delete:hover { background-color: var(--danger-tint); color: var(--danger); }
-
-/* המצב מוצג בקו ובצבע, לא בתווית. */
-.collection-card-active-label { display: none; }
-
-/* תת־תיקיות בתוך הכרטיס (gallery-folders.js). */
-.collection-card-children {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-  flex-basis: 100%;
-  margin: 0;
-  padding: 0 52px 8px 10px;
-  list-style: none;
-}
-.collection-card-child {
-  min-block-size: 28px;
-  padding-inline: 10px;
-  border: 1px solid var(--line);
-  border-radius: var(--r-pill);
-  background: var(--surface);
-  color: var(--ink-2);
-  font: 500 var(--t-micro)/1 var(--font-sans);
-  cursor: pointer;
-  transition: background-color var(--dur-1) var(--ease-out), color var(--dur-1) var(--ease-out);
-}
-.collection-card-child:hover { background-color: var(--surface-2); color: var(--ink-1); }
-.collection-card-child.is-more { color: var(--ink-3); }
-
-/* תצוגה מקדימה במעבר עכבר (folder-preview.js) — ממלאת את משבצת הסמל.
-   חלון צף רחב היה נחתך בגלילה הפנימית של העמודה, ולכן הוא נשאר בתוכה. */
-.folder-preview {
-  position: absolute;
-  inset: 0;
-  overflow: hidden;
-  border-radius: inherit;
-  background: var(--surface-3);
-  pointer-events: none;
-}
-.folder-preview img {
-  position: absolute;
-  inset: 0;
-  inline-size: 100%;
-  block-size: 100%;
-  object-fit: cover;
-  opacity: 0;
-  transition: opacity var(--dur-4) var(--ease-out);
-}
-.folder-preview img.is-current { opacity: 1; }
-
-/* במכשירים עם עכבר — הפעולות נחשפות במעבר או בפוקוס (שקיפות בלבד, כך שהן
-   נשארות ניתנות ללחיצה). במגע הן תמיד גלויות. */
-@media (hover: hover) and (pointer: fine) {
-  .collection-card-actions {
-    opacity: 0;
-    transition: opacity var(--dur-1) var(--ease-out);
-  }
-  .collection-card:hover .collection-card-actions,
-  .collection-card:focus-within .collection-card-actions {
-    opacity: 1;
-  }
-}
-
-/* מ-1024px: עמודה דבוקה עם גלילה פנימית וקו שיער בצד הסוף. */
-@media (min-width: 1024px) {
-  .folder-rail {
-    position: sticky;
-    inset-block-start: calc(var(--header-h) + 16px);
-    align-self: start;
-    max-block-size: calc(100vh - var(--header-h) - 32px);
-    overflow-y: auto;
-    overscroll-behavior: contain;
-  }
-  .collections-deck {
-    border-inline-end: 1px solid var(--line);
-    padding-inline-end: 24px;
-  }
-}
-
-/* עד 1023px: רצועה אופקית של גלולות, רק התיקיות העליונות. תת־תיקיות
-   נגישות דרך #folderContext, ולכן ההזחה של ה-JS לא מופיעה כאן. */
-@media (max-width: 1023px) {
-  .collections-header {
-    flex-direction: row;
-    align-items: baseline;
-    justify-content: space-between;
-    flex-wrap: wrap;
-  }
-  .collections-kicker,
-  .collections-copy { display: none; }
-  .collections-title { font-size: var(--t-h3); line-height: var(--lh-h3); }
-
-  .collections-grid {
-    flex-direction: row;
-    gap: 8px;
-    overflow-x: auto;
-    scroll-snap-type: x proximity;
-    overscroll-behavior-inline: contain;
-    padding-block: 4px 12px;
-    scroll-padding-inline: var(--gutter);
-    scrollbar-width: thin;
-  }
-  .collection-card {
-    flex: none;
-    max-inline-size: 72vw;
-    min-block-size: 44px;
-    padding-inline: 4px;
-    border: 1px solid var(--line);
-    border-radius: var(--r-pill);
-    background-color: var(--surface);
-    scroll-snap-align: start;
-  }
-  .collection-card.is-active,
-  .collection-card:has(.collection-card-main[aria-current="page"]) {
-    border-color: var(--line-accent);
-    box-shadow: none;
-  }
-  .collection-card-main {
-    padding: 4px 8px;
-    border-radius: var(--r-pill);
-  }
-  .collection-card-icon { inline-size: 28px; block-size: 28px; border-radius: var(--r-pill); }
-  /* בגלולה האופקית השם נשאר בשורה אחת. */
-  .collection-card-title {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  .collection-card-meta,
-  .collection-card-count small,
-  .collection-card-children { display: none; }
-  .folder-card-action { inline-size: 44px; block-size: 44px; border-radius: var(--r-pill); }
-  .collection-card:has(.collection-card-main:focus-visible) { box-shadow: var(--focus-ring); }
-}
+/* המעגל, מדף האירועים והסרגל הצף — ב-hakafot.css. */
 
 /* ---------- ציר הזמן העברי (nav#galleryTimeline) ----------
    gallery-timeline-ui.js קובע hidden, data-open ו-data-in-view. ה-[hidden]
@@ -3629,7 +3119,7 @@ body.gallery-locked #emptyState {
   .gallery-timeline {
     position: fixed;
     inset-inline-end: var(--fab-edge);
-    inset-block-end: calc(var(--fab-edge) + var(--fab-size) + var(--fab-gap));
+    inset-block-end: calc(var(--fab-edge) + var(--dock-lift, 0px) + var(--fab-size) + var(--fab-gap));
     z-index: 44;
     inline-size: var(--fab-size);
     block-size: var(--fab-size);
@@ -3680,7 +3170,7 @@ body.gallery-locked #emptyState {
     display: none;
     position: fixed;
     inset-inline-end: var(--fab-edge);
-    inset-block-end: calc(var(--fab-edge) + 2 * (var(--fab-size) + var(--fab-gap)));
+    inset-block-end: calc(var(--fab-edge) + var(--dock-lift, 0px) + 2 * (var(--fab-size) + var(--fab-gap)));
     inline-size: min(260px, calc(100vw - 32px));
     max-block-size: 60vh;
     overflow-y: auto;
@@ -3750,6 +3240,7 @@ body.gallery-locked #emptyState {
 
 /* שער פתוח: כל מה שמאחוריו מוסתר (session-ui.js מוסיף gallery-locked ל-body) */
 body.gallery-locked .gallery-toolbar,
+body.gallery-locked .dock,
 body.gallery-locked #photosGrid,
 body.gallery-locked #photosGrid[data-layout="masonry"],
 body.gallery-locked #galleryLoadMore,
@@ -4206,54 +3697,69 @@ body.gallery-locked #folderContext { display: none; }
 
 
 /* --- 4. סרגל הכלים (.gallery-toolbar) ----------------------------------- */
-/* מעל 767px: דביק, מוקד ל-container query ונקודת עיגון לחלונית הסינון.
-   container-type יוצר בלוק מכיל גם ל-position:fixed — ולכן בטלפון הוא מבוטל. */
+/* שורה דקה אחת, דביקה מתחת לכותרת: חיפוש, סינון, צלם, מיון, גודל, פריסה ומונה.
+   הסרגל הוא מוקד ל-container query ונקודת עיגון לחלונית הסינון. container-type
+   יוצר בלוק מכיל גם ל-position:fixed — ולכן בטלפון הוא מבוטל. */
 .gallery-toolbar {
   position: sticky;
   top: calc(var(--header-h) + 8px);
   z-index: 30;
   container-type: inline-size;
   display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 8px;
-  border: 1px solid var(--line);
-  border-radius: var(--r-lg);
-  background-color: var(--surface);
-  box-shadow: inset 0 1px 0 var(--highlight);
-}
-
-.toolbar-main,
-.toolbar-actions,
-.toolbar-view,
-.toolbar-cluster {
-  display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
+  padding: 6px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-xl);
+  background-color: var(--surface-raised);
+  box-shadow: var(--shadow-2), inset 0 1px 0 var(--highlight);
+}
+.toolbar-main {
+  display: flex;
+  flex: 1 1 320px;
+  align-items: center;
+  gap: 6px;
   min-inline-size: 0;
 }
-.toolbar-view { margin-inline-start: auto; }
-.toolbar-actions {
-  padding-block-start: 8px;
-  border-block-start: 1px solid var(--line);
+.view-panel {
+  display: flex;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: 6px;
+  min-inline-size: 0;
 }
-.toolbar-group-label {
-  color: var(--ink-3);
-  font: 600 var(--t-micro)/1 var(--font-sans);
+.toolbar-cluster {
+  display: flex;
+  align-items: center;
+  gap: 2px;
 }
 
 /* החיפוש: עוגן יחסי לתפריט, והגלולה עצמה היא .gallery-search (foundation) */
 .search-box {
   position: relative;
-  flex: 1 1 280px;
+  flex: 1 1 200px;
   min-inline-size: 0;
 }
-.search-box .gallery-search { inline-size: 100%; }
+.gallery-toolbar .gallery-search {
+  inline-size: 100%;
+  border-color: transparent;
+  border-radius: 20px;
+  background-color: var(--surface-2);
+}
+.gallery-toolbar .gallery-search:focus-within {
+  border-color: var(--accent);
+  background-color: var(--surface);
+  box-shadow: 0 0 0 4px var(--accent-tint-2);
+}
 .search-box kbd { flex: none; }
 
 /* כפתור "סינון" */
-.toolbar-filter-toggle { gap: 8px; }
+.toolbar-filter-toggle {
+  flex: none;
+  gap: 8px;
+  border-radius: 20px;
+}
 .toolbar-filter-toggle[aria-expanded="true"],
 .toolbar-filter-toggle[data-active="true"],
 .gallery-toolbar.has-open-filters .toolbar-filter-toggle {
@@ -4275,42 +3781,115 @@ body.gallery-locked #folderContext { display: none; }
   font-variant-numeric: tabular-nums;
 }
 
-/* בורר המיון — מפרט הקלט של foundation, רק בגודל */
+/* השדות: בלי תוויות גלויות — כל שדה מסביר את עצמו, והשם המלא ב-aria-label */
+.view-field { min-inline-size: 0; }
+.view-field-label { display: none; }
+.view-field-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
 body select.toolbar-select {
   inline-size: auto;
-  max-inline-size: 200px;
+  max-inline-size: 168px;
   min-block-size: var(--control);
+  padding-inline-start: 36px;
+  border-color: transparent;
+  border-radius: 20px;
+  background-color: var(--surface-2);
+  font: 600 var(--t-small)/1.2 var(--font-sans);
 }
+body select.toolbar-select:hover { background-color: var(--surface-3); }
+/* סמל המיון: בתוך השדה, ומתחלף לפי data-sort (gallery.js) */
+.sort-glyph {
+  position: absolute;
+  inset-inline-start: 12px;
+  inset-block: 0;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  color: var(--accent-ink);
+  pointer-events: none;
+}
+.sort-glyph > * { display: none; inline-size: 16px; block-size: 16px; }
+.view-field-sort[data-sort="newest"] .sort-glyph-newest,
+.view-field-sort[data-sort="oldest"] .sort-glyph-oldest,
+.view-field-sort[data-sort="name"] .sort-glyph-name,
+.view-field-sort[data-sort="random"] .sort-glyph-random,
+.view-field-sort[data-sort="manual"] .sort-glyph-manual { display: block; }
+.view-field-sort:not([data-sort]) .sort-glyph-newest { display: block; }
 
-/* כפתורי סמל בסרגל: ריבועיים */
+/* מתגי הגודל והפריסה: גלולה אחת שמחליקה בין האפשרויות (:has, בלי JS) */
+.view-panel .segmented {
+  --seg-count: 3;
+  --seg-index: 0;
+  position: relative;
+  isolation: isolate;
+  display: inline-grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(34px, 1fr);
+  gap: 0;
+  padding: 3px;
+  border: 0;
+  border-radius: 20px;
+  background-color: var(--surface-2);
+}
+.view-panel .layout-toggle { --seg-count: 2; }
+.view-panel .segmented::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset-block: 3px;
+  inset-inline-start: calc(3px + (100% - 6px) / var(--seg-count) * var(--seg-index));
+  inline-size: calc((100% - 6px) / var(--seg-count));
+  border-radius: 17px;
+  background-color: var(--accent);
+  transition: inset-inline-start 380ms var(--spring);
+}
+.view-panel .segmented:has(> :nth-child(2)[aria-pressed="true"]) { --seg-index: 1; }
+.view-panel .segmented:has(> :nth-child(3)[aria-pressed="true"]) { --seg-index: 2; }
+.view-panel .segmented > button,
+.view-panel .segmented > button:hover,
+.view-panel .segmented > [aria-pressed="true"] {
+  min-inline-size: 0;
+  min-block-size: calc(var(--control) - 6px);
+  padding-inline: 0;
+  border-radius: 17px;
+  background-color: transparent;
+  box-shadow: none;
+}
+.view-panel .segmented > [aria-pressed="true"] { color: var(--on-accent); }
+
+/* כפתורי סמל בסרגל */
 .toolbar-icon-button {
   inline-size: var(--control);
   padding-inline: 0;
+  border-radius: 20px;
 }
 .toolbar-icon-button[aria-pressed="true"] {
   background-color: var(--accent-tint-2);
   color: var(--accent-ink);
 }
-.tool-button { gap: 8px; padding-inline: 12px; }
+#galleryReshuffleButton svg { transition: rotate 420ms var(--ease-out); }
+#galleryReshuffleButton:hover svg { rotate: 180deg; }
 
-/* מונה הפריטים נדחק לסוף השורה */
-#imageCounter {
-  margin-inline-start: auto;
-  color: var(--ink-3);
-  font-size: var(--t-small);
+/* מונה הפריטים, בקצה השורה */
+.toolbar-counter {
+  padding-inline: 8px;
+  color: var(--ink-2);
+  font: 600 var(--t-small)/1 var(--font-sans);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
+.gallery-toolbar > .active-filters,
+.gallery-toolbar > .gallery-filter-note { flex: 1 0 100%; }
 
-/* סרגל צר (לא בטלפון — שם container-type מבוטל): תוויות הכלים נעלמות */
-@container (max-width: 860px) {
-  .tool-button-text,
-  .toolbar-group-label { display: none; }
-}
-
-/* 768–1023: הסרגל נשאר דביק, והכלים גולשים לשורות */
-@media (min-width: 768px) and (max-width: 1023px) {
-  .toolbar-view { margin-inline-start: 0; }
+/* סרגל צר (לא בטלפון — שם container-type מבוטל): קודם נעלם הסמל של "/", אחר
+   כך השדות יורדים לשורה שנייה */
+@container (max-width: 1080px) {
+  .view-panel { flex: 1 1 100%; }
+  .toolbar-counter { margin-inline-start: auto; }
 }
 
 
@@ -5623,7 +5202,7 @@ body .filter-field select { inline-size: 100%; }
 @media (max-width: 1199px) {
   .gallery-timeline {
     position: fixed;
-    inset-block-end: calc(var(--fab-edge) + var(--fab-size) + var(--fab-gap));
+    inset-block-end: calc(var(--fab-edge) + var(--dock-lift, 0px) + var(--fab-size) + var(--fab-gap));
     inset-inline-end: var(--fab-edge);
     z-index: 44;
     opacity: 0;
@@ -5673,7 +5252,7 @@ body .filter-field select { inline-size: 100%; }
   }
   .gallery-timeline-panel {
     position: fixed;
-    inset-block-end: calc(var(--fab-edge) + 2 * (var(--fab-size) + var(--fab-gap)));
+    inset-block-end: calc(var(--fab-edge) + var(--dock-lift, 0px) + 2 * (var(--fab-size) + var(--fab-gap)));
     inset-inline-end: var(--fab-edge);
     display: none;
     inline-size: min(260px, calc(100vw - 32px));
@@ -5701,7 +5280,8 @@ body .filter-field select { inline-size: 100%; }
    JS מסיר hidden בלבד; ה-display בסלקטור של מחלקה אחת, ולכן .hidden גובר. */
 .new-updates-banner {
   position: fixed;
-  inset-block-start: calc(var(--header-h) + 12px);
+  /* למטה, מעל הסרגל הצף: למעלה הוא היה מכסה את שם הגלריה */
+  inset-block-end: calc(var(--dock-space, 0px) + 18px);
   inset-inline: 0;
   z-index: 50;
   display: flex;
@@ -5753,14 +5333,21 @@ body .filter-field select { inline-size: 100%; }
   align-items: center;
   gap: 2px;
 }
+@media (min-width: 1100px) {
+  .new-updates-banner { margin-inline-start: var(--gutter); }
+}
+/* כשהבאנר פתוח על כל רוחב המסך, הכפתורים הצפים עולים מעליו */
+@media (max-width: 767px) {
+  html:has(.new-updates-banner:not(.hidden)) { --dock-lift: 148px; }
+}
 @media (max-width: 767px) {
   .new-updates-banner {
     inline-size: calc(100vw - 32px);
-    flex-wrap: wrap;
+    gap: 8px;
     border-radius: var(--r-lg);
-    padding: 10px 12px;
+    padding: 6px 12px 6px 4px;
   }
-  .new-updates-copy { flex: 1 1 160px; }
+  .new-updates-copy { flex: 1; }
   .new-updates-actions { margin-inline-start: auto; }
 }
 
@@ -5777,7 +5364,7 @@ body .filter-field select { inline-size: 100%; }
     z-index: auto;
     container-type: normal;
     backdrop-filter: none;
-    gap: 10px;
+    gap: 8px;
     padding: 0;
     border: 0;
     border-radius: 0;
@@ -5789,42 +5376,30 @@ body .filter-field select { inline-size: 100%; }
     position: relative;
     z-index: 31;
   }
-  /* (1) חיפוש ו"סינון", (2) המיון ברוחב מלא, (3) מתגי הגודל והפריסה */
-  .search-box { flex: 1 1 0; min-inline-size: 0; }
+  /* (1) חיפוש ו"סינון", (2) צלם ומיון, (3) גודל, פריסה ומונה */
+  .toolbar-main { flex: 1 1 100%; }
+  .search-box { flex: 1 1 0; }
   .search-box kbd { display: none; }
-  .toolbar-view { margin-inline-start: 0; flex: 1 1 100%; }
+  .view-panel { flex: 1 1 100%; flex-wrap: wrap; gap: 8px; }
+  /* בחירת הצלם נמצאת במדף האירועים שממש מעל; כאן — רק כשהמדף מוסתר */
+  body:not(.archive-wide) .view-field-photographer { display: none; }
+  .view-field-photographer,
+  .view-field-sort { flex: 1 1 100%; }
   body select.toolbar-select {
     flex: 1 1 100%;
+    inline-size: 100%;
     max-inline-size: none;
     min-inline-size: 0;
     min-block-size: var(--control-touch);
-    padding-inline-start: 10px;
     padding-inline-end: 30px;
     background-position: left 10px center;
   }
-  .toolbar-icon-button { inline-size: var(--control-touch); }
-  .segmented.density-toggle { padding: 2px; gap: 0; }
-  .segmented.density-toggle > button { min-inline-size: var(--control-touch); min-block-size: var(--control-touch); padding-inline: 0; }
-  .toolbar-group-label,
-  .tool-button-text { display: none; }
+  .toolbar-icon-button { flex: none; inline-size: var(--control-touch); min-block-size: var(--control-touch); }
+  .view-panel .segmented { grid-auto-columns: var(--control-touch); }
+  .view-panel .segmented > button,
+  .view-panel .segmented > [aria-pressed="true"] { min-block-size: 40px; }
+  .toolbar-counter { margin-inline-start: auto; padding-inline: 0; }
   .shortcuts-help-button { display: none; }
-
-  /* הכלים: שורה אחת שנגללת בתוך עצמה */
-  .toolbar-actions {
-    flex-wrap: nowrap;
-    gap: 6px;
-    padding-block: 2px;
-    border-block-start: 0;
-    overflow-x: auto;
-    overscroll-behavior-inline: contain;
-    scrollbar-width: none;
-  }
-  .toolbar-actions::-webkit-scrollbar { display: none; }
-  /* האשכולות אינם מתכווצים — אחרת הכפתורים גולשים מתחת למונה */
-  .toolbar-cluster { flex: none; flex-wrap: nowrap; gap: 6px; }
-  .toolbar-actions .tool-button { flex: none; min-inline-size: var(--control-touch); padding-inline: 12px; }
-  .toolbar-actions .tool-button:not(.is-accent) { padding-inline: 0; }
-  #imageCounter { flex: none; padding-inline-start: 8px; }
 
   .active-filters { border-block-start: 0; padding-block-start: 0; }
   .active-filter-chip { min-block-size: var(--control-touch); padding-inline-end: 2px; }
@@ -5893,7 +5468,7 @@ body .filter-field select { inline-size: 100%; }
 
 /* גיליון הסינון פתוח בטלפון: הדף לא נגלל, והכפתורים הצפים מתחבאים */
 html.filter-sheet-open { overflow: hidden; }
-html.filter-sheet-open :is(.gallery-timeline, .back-to-top, #newUpdatesBanner) { visibility: hidden; }
+html.filter-sheet-open :is(.gallery-timeline, .back-to-top, #newUpdatesBanner, .dock) { visibility: hidden; }
 
 
 /* --- 16. הדפסה: בלי שכבות צפות של הבמה ---------------------------------- */
@@ -7153,6 +6728,9 @@ body .people-search input[type="search"] {
   transition: transform var(--dur-3) var(--ease-out);
   overscroll-behavior: contain;
 }
+
+/* סגורה: בלי צל, שאחרת נמרח על שולי הדף */
+.admin-drawer[inert] { box-shadow: none; }
 
 /* ראש המגירה: כותרת סריפית וכפתור סגירה בקצה */
 .admin-drawer-header {

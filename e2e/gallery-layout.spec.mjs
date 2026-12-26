@@ -30,7 +30,7 @@ function seedShapedGallery(worker, shapes = SHAPES) {
 // אנימציות הכניסה מזיזות את הכרטיסים; המדידות אחריהן. אנימציות אינסופיות
 // (הברק של השלד, הרקע) אינן משנות מידות.
 const settleAnimations = page => page.evaluate(() => Promise.all(document.getAnimations()
-    .filter(animation => animation.effect?.getComputedTiming().iterations !== Infinity)
+    .filter(animation => animation.timeline === document.timeline && animation.effect?.getComputedTiming().iterations !== Infinity)
     .map(animation => animation.finished.catch(() => {}))));
 
 // המידות של כל כרטיס ושל התמונה שבו, לפי סדר ה-DOM.

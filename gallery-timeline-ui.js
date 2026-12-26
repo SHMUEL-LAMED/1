@@ -16,6 +16,7 @@ import {
     firstIndexBelowLine, activeMonthIndex, timelineScrollTop
 } from './gallery-timeline.js';
 import { layoutTop } from './gallery-navigation-ui.js';
+import { motionIsCalm } from './motion.js';
 
 // חייב להתאים ל-@media שב-styles.css (.gallery-timeline).
 const COMPACT_QUERY = '(max-width: 1199px)';
@@ -46,9 +47,6 @@ let pinnedUntil = 0;
 let pinnedRestY = null;
 
 const compactQuery = typeof window.matchMedia === 'function' ? window.matchMedia(COMPACT_QUERY) : { matches: false };
-const reducedMotionQuery = typeof window.matchMedia === 'function'
-    ? window.matchMedia('(prefers-reduced-motion: reduce)')
-    : { matches: false };
 
 function now() {
     return typeof performance !== 'undefined' ? performance.now() : Date.now();
@@ -239,7 +237,7 @@ function jumpToMonth(index) {
     const card = window.ensureGalleryCardRendered?.(month.firstId);
     if (!card) return;
     const top = timelineScrollTop({ scrollY: window.scrollY, cardTop: layoutTop(card), obstruction: stickyObstruction() });
-    const instant = reducedMotionQuery.matches;
+    const instant = motionIsCalm();
     pinnedIndex = index;
     pinnedUntil = now() + JUMP_PIN_MS;
     pinnedRestY = null;

@@ -2,6 +2,7 @@
 // המונים מגיעים מהשרת, מעבר תיקייה מבקש אותה לבדה, וכפתור "טען פריטים
 // ישנים יותר" ממשיך בסמן הדפדוף במקום להוריד את האוסף כולו.
 import { test, expect, seedSession, imageRecord } from './fixtures.mjs';
+import { heroMosaicLimit } from '../hero-mosaic.js';
 
 const FEED_PAGE_SIZE = 120;
 const query = entry => new URL(entry.path, 'https://fake.invalid').searchParams;
@@ -33,8 +34,8 @@ test('בכניסה יורד רק העמוד הראשון, והתיקייה שנ�
     await expect(folderCard('אירועים ופעילויות')).toHaveText('130');
     await expect(folderCard('כל הארכיון')).toHaveText('133');
     await expect(page.locator('#folderMediaCount')).toHaveText('133');
-    // פסיפס הכניסה מגיע משאילתת "החדשות ביותר" הקטנה.
-    await expect(page.locator('#heroMosaic img')).toHaveCount(5);
+    // מעגל התמונות מגיע משאילתת "החדשות ביותר" הקטנה.
+    await expect(page.locator('#heroMosaic img')).toHaveCount(heroMosaicLimit({ width: page.viewportSize().width }));
 
     // מעבר תיקייה מבקש רק אותה.
     await page.locator('#folderList .collection-card-main', { hasText: 'טיולים וסיורים' }).click();

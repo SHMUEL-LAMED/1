@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
-    fillHeroTiles, HERO_MOSAIC_LIMIT, mergeHeroPool, nextHeroSwap, parsePreparedHeroIds, pickRandomHeroItems,
+    fillHeroTiles, HERO_MOSAIC_LIMIT, heroMosaicLimit, mergeHeroPool, nextHeroSwap, parsePreparedHeroIds, pickRandomHeroItems,
 } from "./hero-mosaic.js";
 
 const items = count => Array.from({ length: count }, (_, index) => ({ id: `p${index}` }));
@@ -79,10 +79,18 @@ test("hero-mosaic.js במעטפת של ה-Service Worker ובבדיקת התחב
 
 test("הפסיפס שהוכן מראש: המזהים השמורים מוצגים קודם, וערך פגום הוא רשימה ריקה", () => {
     assert.deepEqual(parsePreparedHeroIds('["p2","p4"]'), ["p2", "p4"]);
-    assert.equal(parsePreparedHeroIds('["1","2","3","4","5","6"]').length, HERO_MOSAIC_LIMIT);
+    const tooMany = Array.from({ length: HERO_MOSAIC_LIMIT + 3 }, (_, index) => String(index));
+    assert.equal(parsePreparedHeroIds(JSON.stringify(tooMany)).length, HERO_MOSAIC_LIMIT);
     for (const bad of [null, "", "{", "{}", "[1,null]"]) assert.deepEqual(parsePreparedHeroIds(bad), []);
-    const pool = Array.from({ length: 9 }, (_, index) => ({ id: `p${index}` }));
+    const pool = Array.from({ length: HERO_MOSAIC_LIMIT + 4 }, (_, index) => ({ id: `p${index}` }));
     const tiles = fillHeroTiles(["p2", "deleted", "p4"], pool).map(item => item.id);
     assert.deepEqual(tiles.slice(0, 2), ["p2", "p4"]);
     assert.equal(tiles.length, HERO_MOSAIC_LIMIT);
+});
+
+test("מספר התמונות במעגל: פחות במסך צר, והכי מעט בחיסכון בנתונים", () => {
+    assert.equal(heroMosaicLimit({ width: 1440 }), HERO_MOSAIC_LIMIT);
+    assert.equal(heroMosaicLimit(), HERO_MOSAIC_LIMIT);
+    assert.ok(heroMosaicLimit({ width: 390 }) < HERO_MOSAIC_LIMIT);
+    assert.ok(heroMosaicLimit({ width: 1440, saveData: true }) < heroMosaicLimit({ width: 390 }));
 });
