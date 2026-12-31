@@ -25,6 +25,7 @@
 import { collection, query, where, orderBy, limit, getDocs, getDocsPage, getDocsByIds, getCounts, primeReads } from './cloudflare-client.js';
 import { onSnapshot, reportFirestoreError } from './session-auth.js';
 import { readRememberedAccount } from './returning-account.js';
+import { planGallerySample } from './hero-mosaic.js';
 
 // גודל עמוד של תיקייה. גדול מהמנה שהגלריה מציירת (48), כדי שגלילה ראשונה
 // לא תחכה לרשת, וקטן מספיק שתשובה אחת תישאר קלה.
@@ -420,6 +421,21 @@ async function fetchImageById(imageId) {
     return snapshot.docs.map(item => item.data()).find(item => safeId(item?.id) === id) || null;
 }
 
+// תמונות אקראיות מתיקיות שונות, מכל עומק הארכיון, לפתיח (first-visit-intro.js).
+// אינן נכנסות ל-state.images ולא למטמון התיקיות. תיקייה שנכשלה פשוט חסרה.
+async function sampleGalleryImages({ folders, perFolder } = {}) {
+    if (feedStopped) return [];
+    const plan = planGallerySample(window.state.folderCounts, { folders, perFolder });
+    const pages = await Promise.allSettled(plan.map(part => getDocsPage(
+        query(imagesCollection(), where('folderId', '==', part.folderId), orderBy('createdAt', 'desc'), limit(part.limit)),
+        { pageSize: part.limit, offset: part.offset }
+    )));
+    const groups = pages.map(page => (page.status === 'fulfilled' ? page.value.docs.map(item => item.data()) : []));
+    // לסירוגין מכל תיקייה, כדי שכבר התמונות הראשונות יהיו ממקומות שונים.
+    const longest = Math.max(0, ...groups.map(group => group.length));
+    return Array.from({ length: longest }, (_, index) => groups.map(group => group[index]).filter(Boolean)).flat();
+}
+
 // האם הגלריה פתוחה לצופה הזה (ההזנה פועלת רק אחרי אישור הצפייה).
 function isGalleryFeedActive() {
     return !feedStopped;
@@ -442,3 +458,4 @@ window.prefetchFolderImages = prefetchFolderImages;
 window.loadAllFolderImages = loadAllFolderImages;
 window.fetchGalleryImageById = fetchImageById;
 window.isGalleryFeedActive = isGalleryFeedActive;
+window.sampleGalleryImages = sampleGalleryImages;

@@ -1,37 +1,54 @@
-// הפתיח של הביקור הראשון (first-visit-intro.js) בדפדפן אמיתי. בדפדפן אוטומטי
-// הוא מוצג רק עם ?intro=1.
-import { test, expect, seedSession } from './fixtures.mjs';
+// הפתיח של הביקור הראשון (first-visit-intro.js, intro-flight.js) בדפדפן אמיתי.
+// בדפדפן אוטומטי הוא מוצג רק עם ?intro=1, ולכן בדיקות המסלול הרגיל מסתירות
+// את navigator.webdriver.
+import { test, expect, seedSession, imageRecord } from './fixtures.mjs';
 
 const intro = page => page.getByRole('dialog', { name: /שמחת התורה/ });
-const prints = page => page.locator('.intro-print');
+const enter = page => intro(page).getByRole('button', { name: 'כניסה לגלריה' });
+const likeVisitor = page => page.addInitScript(() => Object.defineProperty(Navigator.prototype, 'webdriver', { get: () => false }));
 
-for (const [width, height] of [[1440, 900], [1024, 640], [390, 844], [360, 640]]) {
-    test(`שבע התמונות בתוך המסך ואינן מכסות את הכותרת (${width}×${height})`, async ({ page }) => {
+// 12 תיקיות ו-240 תמונות.
+function seedArchive(worker) {
+    worker.seedFolders(Array.from({ length: 12 }, (_, index) => ({ id: `event${index}`, name: `אירוע ${index}` })));
+    worker.seedImages(Array.from({ length: 240 }, (_, index) => imageRecord(index + 1, { folderId: `event${index % 12}` })));
+}
+const sampled = worker => worker.requestsTo('GET', '/data/images').map(entry => new URL(entry.path, 'http://worker').searchParams).filter(params => params.get('folderId') && params.get('limit') === '10');
+
+for (const [width, height] of [[1366, 768], [390, 844], [844, 390]]) {
+    test(`הכותרת והכפתור בתוך המסך (${width}×${height})`, async ({ page, worker }) => {
         await page.setViewportSize({ width, height });
         await page.addInitScript(() => localStorage.setItem('simchat-motion', 'calm'));
+        seedArchive(worker);
+        await seedSession(page, { worker });
         await page.goto('/?intro=1');
-        await expect(intro(page).getByRole('button', { name: 'כניסה לגלריה' })).toBeInViewport({ ratio: 1 });
-        await expect(prints(page)).toHaveCount(7);
-        const title = await page.locator('.intro-title').boundingBox();
-        for (const box of await prints(page).evaluateAll(nodes => nodes.map(node => node.getBoundingClientRect().toJSON()))) {
-            expect(box.left).toBeGreaterThanOrEqual(0);
-            expect(box.right).toBeLessThanOrEqual(width);
-            expect(box.bottom).toBeLessThanOrEqual(title.y);
-        }
+        await expect(enter(page)).toBeInViewport({ ratio: 1 });
+        await expect(page.locator('.intro-title')).toBeInViewport({ ratio: 1 });
+        await enter(page).click();
+        await expect(intro(page)).toHaveCount(0);
     });
 }
 
-test('"כניסה" סוגרת, והדף חוזר להיגלל', async ({ page }) => {
+test('התמונות מגיעות מתיקיות רבות, הכותרת מופיעה, והכניסה מנקה הכול', async ({ page, worker }) => {
+    seedArchive(worker);
+    await seedSession(page, { worker });
     await page.goto('/?intro=1');
-    await intro(page).getByRole('button', { name: 'כניסה לגלריה' }).click();
+    await expect(intro(page)).toHaveClass(/is-revealed/, { timeout: 15_000 });
+    expect(new Set(sampled(worker).map(params => params.get('folderId'))).size).toBeGreaterThanOrEqual(10);
+    await enter(page).click();
     await expect(intro(page)).toHaveCount(0);
     await expect(page.locator('html')).not.toHaveClass(/intro-open/);
+    // אחרי הסגירה הפתיח אינו מבקש עוד דבר
+    const requests = sampled(worker).length;
+    await page.waitForTimeout(700);
+    expect(sampled(worker).length).toBe(requests);
 });
 
-test('מקלדת: Tab נשאר בתוך הפתיח ו-Escape סוגר', async ({ page }) => {
+test('מקלדת: Tab נשאר בתוך הפתיח ו-Escape סוגר', async ({ page, worker }) => {
+    seedArchive(worker);
+    await seedSession(page, { worker });
     await page.goto('/?intro=1');
     await expect(intro(page)).toBeFocused();
-    await expect(intro(page)).toHaveClass(/is-revealed/);
+    await expect(intro(page)).toHaveClass(/is-revealed/, { timeout: 15_000 });
     await page.keyboard.press('Tab');
     await expect(page.locator('.intro-enter')).toBeFocused();
     await page.keyboard.press('Tab');
@@ -40,15 +57,33 @@ test('מקלדת: Tab נשאר בתוך הפתיח ו-Escape סוגר', async ({
     await expect(intro(page)).toHaveCount(0);
 });
 
-test('מי שמחובר רואה את התמונות של המעגל, באותן כתובות', async ({ page, worker }) => {
-    worker.seedGallery({ images: 24 });
+test('מבקר שאינו מחובר רואה את מסך הכניסה, בלי פתיח', async ({ page }) => {
+    await likeVisitor(page);
+    await page.goto('/');
+    await expect(page.locator('#galleryAccessGate')).toBeVisible();
+    await page.waitForTimeout(1200);
+    await expect(intro(page)).toHaveCount(0);
+});
+
+test('כשהגלריה נפתחת הפתיח מופיע פעם אחת בלבד', async ({ page, worker }) => {
+    await likeVisitor(page);
+    seedArchive(worker);
     await seedSession(page, { worker });
-    await page.goto('/?intro=1');
-    const photos = page.locator('.intro-photo img');
-    await expect(photos).toHaveCount(7);
-    const shown = await photos.evaluateAll(nodes => nodes.map(node => node.src));
-    const ring = await page.locator('#heroMosaic img').evaluateAll(nodes => nodes.map(node => node.currentSrc || node.src));
-    expect(new Set(shown).size).toBe(7);
-    // המעגל מחליף מדי פעם תמונה, ולכן אחת עשויה כבר לא להיות בו.
-    expect(shown.filter(url => ring.includes(url)).length).toBeGreaterThanOrEqual(6);
+    await page.goto('/');
+    await expect(intro(page)).toBeVisible();
+    await page.locator('.intro-skip').click();
+    await expect(intro(page)).toHaveCount(0);
+    await page.reload();
+    await expect(page.locator('#photosGrid .gallery-card').first()).toBeVisible();
+    await page.waitForTimeout(1000);
+    await expect(intro(page)).toHaveCount(0);
+});
+
+test('חיבור שפג: הפתיח נסגר בשקט ואינו נחשב כנצפה', async ({ page }) => {
+    await likeVisitor(page);
+    await page.addInitScript(() => localStorage.setItem('simchat-gallery.returning-account.v1', JSON.stringify({ name: 'בדיקה', email: 'viewer@example.com', savedAt: 1, reason: null })));
+    await page.goto('/');
+    await expect(page.locator('#galleryAccessGate')).toBeVisible();
+    await expect(intro(page)).toHaveCount(0);
+    expect(await page.evaluate(() => Object.keys(localStorage).filter(key => key.includes('intro_seen')))).toEqual([]);
 });

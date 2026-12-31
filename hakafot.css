@@ -1037,88 +1037,52 @@ body .gate .gate-title { font-weight: 700; font-size: clamp(1.5rem, 3vw, 2rem); 
 /* --- 11. הפתיח של הביקור הראשון (first-visit-intro.js) ----------------------- */
 html.intro-open { overflow: hidden; }
 .first-intro {
-  --print: clamp(112px, min(12.2vw, 23vh), 220px);
-  --sag: clamp(26px, 6vh, 64px);
-  --rope-top: clamp(64px, 10vh, 110px);
   position: fixed;
   inset: 0;
   z-index: 400;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  overflow: hidden auto;
-  background: radial-gradient(90% 70% at 50% 20%, var(--surface-2), transparent) var(--bg);
-  color: var(--ink-1);
-}
-.first-intro:focus { outline: none; }
-/* החבל: פרבולה שעומקה --sag, וכל תמונה תלויה בנקודה שלה (--at, מימין לשמאל) */
-.intro-line { position: relative; flex: none; inline-size: 100%; block-size: calc(var(--rope-top) + var(--sag) + var(--print) * 1.42); }
-.intro-rope { position: absolute; inset-inline: 0; inset-block-start: var(--rope-top); block-size: var(--sag); }
-.intro-rope svg { display: block; inline-size: 100%; block-size: 100%; overflow: visible; }
-.intro-rope path { fill: none; stroke: var(--ink-3); stroke-width: 2px; }
-.intro-rope-low { display: none; }
-.intro-print {
-  --at: calc(.085 + var(--i) * .1383);
-  --lean: calc((var(--i) - 3) * .9deg);
-  position: absolute;
-  inset-block-start: calc(var(--rope-top) + var(--sag) * 4 * var(--at) * (1 - var(--at)) - 6px);
-  right: calc(var(--at) * 100% - var(--print) / 2);
-  inline-size: var(--print);
-  margin: 0;
-  padding: calc(var(--print) * .055);
-  padding-block-end: 0;
-  background-color: #FBF8F2;
-  box-shadow: 0 14px 30px rgb(10 4 14 / .34);
-  rotate: var(--lean);
-  transform-origin: 50% 0;
-}
-/* אטב העץ */
-.intro-print::before {
-  content: "";
-  position: absolute;
-  z-index: 1;
-  inset-block-start: -9px;
-  inset-inline-start: calc(50% - 5px);
-  inline-size: 10px;
-  block-size: 30px;
-  border-radius: 3px;
-  background: linear-gradient(#0000 40%, #7E5A34 40% 50%, #0000 50%) #D3A56B;
-}
-.intro-photo { position: relative; aspect-ratio: 100 / 110; overflow: hidden; background-color: #E4DDD3; }
-.intro-photo > * { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; object-fit: cover; }
-.intro-print figcaption {
   display: grid;
   place-items: center;
-  block-size: calc(var(--print) * .2);
-  color: #35203B;
-  font: 600 calc(var(--print) * .096)/1 var(--font-serif);
+  overflow: hidden;
+  background-color: #0C0610;
+  color: #F6F0FF;
+  color-scheme: dark;
 }
+.first-intro:focus { outline: none; }
+.intro-sky { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; }
 .intro-stage {
   position: relative;
+  isolation: isolate;
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 16px;
   inline-size: min(92vw, 760px);
-  margin-block: auto;
-  padding: 20px 8px 28px;
+  padding: 24px 8px;
   text-align: center;
 }
-body .intro-title { margin: 0; color: inherit; font: 780 clamp(2.8rem, min(9vw, 14vh), 6.6rem)/1.02 var(--font-serif); font-stretch: 74%; }
-.intro-title small { display: block; margin-block-end: 4px; color: var(--ink-3); font: 600 clamp(1.1rem, 2.2vw, 1.6rem)/1.2 var(--font-serif); }
-.intro-lede { max-inline-size: 44ch; margin: 0; color: var(--ink-2); font-size: var(--t-body-lg); line-height: 1.6; text-wrap: balance; }
+/* הצללה מאחורי הכותרת, כדי שתיקרא גם כשתמונה בהירה עוברת מאחוריה */
+.intro-stage::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: -34% -30%;
+  background: radial-gradient(closest-side, rgb(12 6 16 / .93) 45%, rgb(12 6 16 / .7) 68%, transparent);
+}
+body .intro-title { margin: 0; color: inherit; font: 780 clamp(3rem, 10vw, 7.4rem)/1.02 var(--font-serif); font-stretch: 74%; }
+.intro-title small { display: block; margin-block-end: 4px; color: #D9CCE4; font: 600 clamp(1.1rem, 2.2vw, 1.7rem)/1.2 var(--font-serif); }
+.intro-lede { margin: 0; color: #E6DCEE; font-size: var(--t-body-lg); line-height: 1.6; text-wrap: balance; }
 .intro-enter {
   min-block-size: 56px;
   margin-block-start: 6px;
   padding-inline: 38px;
   border: 0;
   border-radius: var(--r-pill);
-  background-color: var(--accent);
-  color: var(--on-accent);
+  background-color: #4DBDFF;
+  color: #06131F;
   font: 700 1.0625rem/1 var(--font-sans);
   cursor: pointer;
 }
-.intro-enter:hover { background-color: var(--accent-strong); }
+.intro-enter:hover { background-color: #7BD0FF; }
 .intro-skip {
   position: absolute;
   inset-block-start: 14px;
@@ -1126,32 +1090,15 @@ body .intro-title { margin: 0; color: inherit; font: 780 clamp(2.8rem, min(9vw, 
   z-index: 2;
   min-block-size: 44px;
   padding-inline: 18px;
-  border: 1px solid var(--line-strong);
+  border: 1px solid rgb(246 240 255 / .3);
   border-radius: var(--r-pill);
-  background-color: var(--surface);
-  color: var(--ink-1);
+  background-color: rgb(12 6 16 / .7);
+  color: #F6F0FF;
   font: 600 var(--t-small)/1 var(--font-sans);
   cursor: pointer;
 }
-.first-intro button:focus-visible { outline: 3px solid var(--ink-1); outline-offset: 3px; }
+.first-intro button:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
 .first-intro.is-leaving { opacity: 0; pointer-events: none; }
-/* מסך צר: שני חבלים, ארבע תמונות למעלה ושלוש מתחתן */
-@media (max-width: 700px) {
-  .first-intro { --print: min(22vw, 15.5vh); --sag: 20px; --rope-top: 78px; --row: calc(var(--print) * 1.36 + 34px); }
-  .intro-line { block-size: calc(var(--rope-top) + var(--row) + var(--sag) + var(--print) * 1.36); }
-  .intro-rope-low { display: block; inset-block-start: calc(var(--rope-top) + var(--row)); }
-  .intro-print { --at: calc(.14 + var(--i) * .24); }
-  .intro-print:nth-of-type(n + 5) {
-    --at: calc(.26 + (var(--i) - 4) * .24);
-    inset-block-start: calc(var(--rope-top) + var(--row) + var(--sag) * 4 * var(--at) * (1 - var(--at)) - 6px);
-  }
-  .intro-print::before { block-size: 22px; inset-block-start: -7px; }
-  .intro-print figcaption { font-size: calc(var(--print) * .125); }
-}
-/* מסך נמוך (טלפון לרוחב): רק הכותרת והכפתור */
-@media (max-height: 480px) {
-  .intro-line { display: none; }
-}
 
 /* --- 12. מעבר בהיר/כהה: המצב החדש נפרש כעיגול (toggleSiteTheme ב-app.js) ------ */
 html[data-theme-reveal]::view-transition-old(root),
@@ -1207,27 +1154,15 @@ html[data-theme-reveal]::view-transition-new(root) { animation: none; mix-blend-
   .filter-count:not([hidden]) { animation: badge-pop 360ms var(--spring); }
   .photographer-toggle > button[aria-pressed="true"] .photographer-initial { animation: badge-pop 380ms var(--spring); }
 
-  /* הפתיח: החבל נמתח, התמונות נתלות, מתנדנדות ומתפתחות */
-  .intro-rope { animation: thread-draw 700ms var(--ease-swing) backwards; }
-  .intro-print {
-    --wait: calc(250ms + var(--i) * var(--every));
-    animation: print-hang 1500ms ease-out var(--wait) backwards, print-sway 5.5s ease-in-out calc(var(--wait) + 1500ms) infinite;
-  }
-  .intro-photo > svg { animation: print-develop 1500ms ease-out calc(250ms + var(--i) * var(--every) + 350ms) backwards; }
-  .intro-photo > img { animation: print-develop 1200ms ease-out backwards; }
-  .first-intro .intro-stage > * { opacity: 0; }
-  .first-intro.is-revealed .intro-stage > * { opacity: 1; animation: rise-in 800ms var(--ease-swing) backwards; }
-  .first-intro.is-revealed .intro-lede { animation-delay: 160ms; }
-  .first-intro.is-revealed .intro-enter { animation-delay: 300ms; }
-  @keyframes print-hang {
-    0% { opacity: 0; transform: translateY(-60px) rotate(-16deg); }
-    22% { opacity: 1; transform: rotate(11deg); }
-    45% { transform: rotate(-6deg); }
-    70% { transform: rotate(3deg); }
-    100% { transform: none; }
-  }
-  @keyframes print-sway { 25% { transform: rotate(1.1deg); } 75% { transform: rotate(-1.1deg); } }
-  @keyframes print-develop { from { opacity: 0; filter: grayscale(1) contrast(.4) brightness(1.5); } 50% { opacity: .8; filter: grayscale(.8) contrast(.8) brightness(1.15); } }
+  /* הפתיח: הכותרת נוחתת מתוך התמונות */
+  .first-intro .intro-stage > *, .first-intro .intro-stage::before { opacity: 0; }
+  .first-intro.is-revealed .intro-stage > * { opacity: 1; animation: rise-in 800ms var(--ease-swing) 450ms backwards; }
+  .first-intro.is-revealed .intro-stage::before { opacity: 1; transition: opacity 700ms ease-out; }
+  .first-intro.is-revealed .intro-title { animation: title-land 1100ms var(--ease-swing) backwards; }
+  .first-intro.is-revealed .intro-enter { animation-delay: 650ms; }
+  .first-intro.is-leaving .intro-stage { animation: title-pass 480ms ease-in forwards; }
+  @keyframes title-land { from { opacity: 0; transform: scale(3.2) rotate(-5deg); filter: blur(16px); } }
+  @keyframes title-pass { to { opacity: 0; transform: scale(2.6); } }
   /* "כניסה": צמצם של מצלמה נפתח, והאתר מתגלה בתוכו */
   .first-intro.is-leaving {
     opacity: 1;
@@ -1241,7 +1176,7 @@ html[data-theme-reveal]::view-transition-new(root) { animation: none; mix-blend-
     calc(50% + var(--iris) * cos(var(--iris-turn) + 270deg)) calc(50% + var(--iris) * sin(var(--iris-turn) + 270deg)),
     calc(50% + var(--iris) * cos(var(--iris-turn) + 315deg)) calc(50% + var(--iris) * sin(var(--iris-turn) + 315deg)),
     calc(50% + var(--iris) * cos(var(--iris-turn) + 0deg)) calc(50% + var(--iris) * sin(var(--iris-turn) + 0deg)));
-    animation: intro-iris 1000ms cubic-bezier(.6, 0, .3, 1) forwards;
+    animation: intro-iris 1100ms cubic-bezier(.7, 0, .4, 1) forwards;
   }
   @keyframes intro-iris { from { --iris: 0px; --iris-turn: 0deg; } to { --iris: 80vmax; --iris-turn: 100deg; } }
 

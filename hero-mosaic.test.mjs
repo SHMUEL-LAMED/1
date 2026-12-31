@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
     fillHeroTiles, HERO_MOSAIC_LIMIT, heroMosaicLimit, mergeHeroPool, nextHeroSwap, parsePreparedHeroIds, pickRandomHeroItems,
+    planGallerySample,
 } from "./hero-mosaic.js";
 
 const items = count => Array.from({ length: count }, (_, index) => ({ id: `p${index}` }));
@@ -93,4 +94,25 @@ test("מספר התמונות במעגל: פחות במסך צר, והכי מע�
     assert.equal(heroMosaicLimit(), HERO_MOSAIC_LIMIT);
     assert.ok(heroMosaicLimit({ width: 390 }) < HERO_MOSAIC_LIMIT);
     assert.ok(heroMosaicLimit({ width: 1440, saveData: true }) < heroMosaicLimit({ width: 390 }));
+});
+
+test("planGallerySample: תיקיות שונות, רק כאלה שיש בהן פריטים, וקטע שקיים בתוכן", () => {
+    const counts = { a: 95, b: 7, c: 0, d: 300, e: 12 };
+    for (let run = 0; run < 50; run += 1) {
+        const plan = planGallerySample(counts, { folders: 3, perFolder: 10 });
+        assert.equal(plan.length, 3);
+        assert.equal(new Set(plan.map(part => part.folderId)).size, 3);
+        for (const { folderId, offset, limit } of plan) {
+            assert.ok(offset % 10 === 0 && offset < counts[folderId], `${folderId}@${offset}`);
+            assert.equal(limit, 10);
+        }
+    }
+    assert.deepEqual(planGallerySample(null), []);
+    assert.deepEqual(planGallerySample({ a: 0 }), []);
+});
+
+test("planGallerySample: מעט תיקיות — כמה קטעים שונים מכל אחת, בלי כפילות", () => {
+    const plan = planGallerySample({ a: 500, b: 4 }, { folders: 8, perFolder: 10 });
+    assert.ok(plan.filter(part => part.folderId === "a").length > 1);
+    assert.equal(new Set(plan.map(part => `${part.folderId}|${part.offset}`)).size, plan.length);
 });
