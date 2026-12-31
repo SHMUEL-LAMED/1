@@ -1,7 +1,7 @@
 // הפתיח של הביקור הראשון: מתי מוצג (first-visit-intro.js, shouldShowIntro).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { INTRO_ADMIN_KEY, INTRO_REVEAL_MS, INTRO_SEEN_KEY, ringProgress, shouldShowIntro } from './first-visit-intro.js';
+import { createPhotoSource, INTRO_ADMIN_KEY, INTRO_SEEN_KEY, shouldShowIntro } from './first-visit-intro.js';
 
 test('ביקור ראשון בדף הבית: מוצג', () => {
     assert.equal(shouldShowIntro({}), true);
@@ -39,12 +39,34 @@ test('מנהל בדפדפן אוטומטי: אינו מוצג, כדי לא לח�
     assert.equal(shouldShowIntro({ admin: true, webdriver: true }), false);
 });
 
-test('שבעת המעגלים נארגים זה אחר זה, והכניסה מופיעה אחרי כשלוש שניות', () => {
-    for (let ring = 0; ring < 7; ring += 1) {
-        assert.equal(ringProgress(0, ring), 0);
-        assert.equal(ringProgress(60_000, ring), 1);
-        if (ring) assert.ok(ringProgress(1500, ring) <= ringProgress(1500, ring - 1));
-    }
-    assert.ok(ringProgress(INTRO_REVEAL_MS, 6) > .5, 'המעגל האחרון כבר כמעט סגור');
-    assert.ok(INTRO_REVEAL_MS <= 3500);
+const record = (id, variant = true) => ({
+    id, url: `https://media.example/${id}.jpg`,
+    ...(variant ? { variants: { thumb: { url: `https://media.example/${id}-thumb.webp`, width: 480 } } } : {})
+});
+const fakeWindow = batches => ({
+    safeImageUrl: url => url || '', isGalleryFeedActive: () => true, state: { folderCounts: { a: 1 } },
+    sampleGalleryImages: async () => batches.shift() || []
+});
+
+test('ספק התמונות: תצוגות קטנות, בלי חזרות, וממשיך אחרי דגימה שכבר הוצגה', async () => {
+    const source = createPhotoSource({ win: fakeWindow([[record('1'), record('2')], [record('2')], [record('3'), record('1')]]) });
+    assert.deepEqual(await source.next(), ['https://media.example/1-thumb.webp', 'https://media.example/2-thumb.webp']);
+    assert.deepEqual(await source.next(), ['https://media.example/3-thumb.webp']);
+    assert.deepEqual(await source.next(), []);
+});
+
+test('ספק התמונות: רק מעט תמונות יורדות במקור המלא', async () => {
+    const source = createPhotoSource({ win: fakeWindow([Array.from({ length: 80 }, (_, index) => record(String(index), false))]) });
+    assert.equal((await source.next()).length, 24);
+});
+
+test('ספק התמונות מחכה עד שהגלריה נפתחת, ונעצר עם הפתיח', async () => {
+    const win = { ...fakeWindow([[record('1')]]), isGalleryFeedActive: () => false };
+    let waits = 0;
+    const waiting = createPhotoSource({ win, pause: async () => { if ((waits += 1) === 3) win.isGalleryFeedActive = () => true; } });
+    assert.equal((await waiting.next()).length, 1);
+    assert.equal(waits, 3);
+    win.isGalleryFeedActive = () => false;
+    const stopped = createPhotoSource({ win, pause: async () => stopped.stop() });
+    assert.deepEqual(await stopped.next(), []);
 });

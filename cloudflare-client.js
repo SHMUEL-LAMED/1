@@ -582,10 +582,11 @@ async function fetchListPage(name, params) {
 
 // עמוד אחד בלבד, עם הסמן להמשך. זה הבסיס לטעינה לפי תיקייה: הגלריה
 // מבקשת את העמוד הראשון מיד ואת הבאים רק כשצריך.
-export async function getDocsPage(reference, { after = null, pageSize = DATA_PAGE_SIZE } = {}) {
+export async function getDocsPage(reference, { after = null, offset = 0, pageSize = DATA_PAGE_SIZE } = {}) {
   const { params, requestedLimit } = listRequestParams(reference);
   params.set("limit", String(Math.max(1, Math.min(DATA_PAGE_SIZE, Number(pageSize) || DATA_PAGE_SIZE, requestedLimit))));
   if (after) params.set("after", after);
+  else if (offset > 0) params.set("offset", String(offset));
   const page = await fetchListPage(encodeURIComponent(collectionName(reference)), params);
   return { ...querySnapshot(page.docs), hasMore: page.hasMore, nextCursor: page.nextCursor };
 }

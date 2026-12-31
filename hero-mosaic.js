@@ -95,3 +95,25 @@ export function nextHeroSwap(currentIds, pool, { lastSlot = -1, usable = () => t
     const slot = slots[Math.floor(random() * slots.length)];
     return { slot, item };
 }
+
+// דגימה לפתיח (first-visit-intro.js): תיקיות אקראיות, ומכל אחת קטע אקראי, כדי
+// שיופיעו תמונות מכל האזורים ולא רק החדשות. counts: מספר הפריטים לכל תיקייה.
+// הקטעים מיושרים לכפולות של perFolder, ולכן צופים שונים חולקים מטמון בשרת.
+export function planGallerySample(counts, { folders = 12, perFolder = 10, random = Math.random } = {}) {
+    const ids = Object.keys(counts || {}).filter(id => id && Number(counts[id]) > 0);
+    for (let index = ids.length - 1; index > 0; index -= 1) {
+        const other = Math.floor(random() * (index + 1));
+        [ids[index], ids[other]] = [ids[other], ids[index]];
+    }
+    // מעט תיקיות: כמה קטעים מכל אחת, כדי שעדיין יהיה מספיק.
+    const rounds = ids.length ? Math.ceil(folders / ids.length) : 0;
+    const plan = new Map();
+    for (let round = 0; round < rounds; round += 1) {
+        for (const folderId of ids) {
+            if (plan.size >= folders) break;
+            const offset = Math.floor(random() * Math.ceil(counts[folderId] / perFolder)) * perFolder;
+            plan.set(`${folderId}|${offset}`, { folderId, offset, limit: perFolder });
+        }
+    }
+    return [...plan.values()];
+}
