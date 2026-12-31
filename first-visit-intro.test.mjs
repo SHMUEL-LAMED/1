@@ -1,7 +1,7 @@
 // הפתיח של הביקור הראשון: מתי מוצג (first-visit-intro.js, shouldShowIntro).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { INTRO_ADMIN_KEY, INTRO_REVEAL_MS, INTRO_SEEN_KEY, ringProgress, shouldShowIntro } from './first-visit-intro.js';
+import { INTRO_ADMIN_KEY, INTRO_PRINTS, INTRO_REVEAL_MS, INTRO_SEEN_KEY, PRINT_EVERY_MS, shouldShowIntro } from './first-visit-intro.js';
 
 test('ביקור ראשון בדף הבית: מוצג', () => {
     assert.equal(shouldShowIntro({}), true);
@@ -39,12 +39,13 @@ test('מנהל בדפדפן אוטומטי: אינו מוצג, כדי לא לח�
     assert.equal(shouldShowIntro({ admin: true, webdriver: true }), false);
 });
 
-test('שבעת המעגלים נארגים זה אחר זה, והכניסה מופיעה אחרי כשלוש שניות', () => {
-    for (let ring = 0; ring < 7; ring += 1) {
-        assert.equal(ringProgress(0, ring), 0);
-        assert.equal(ringProgress(60_000, ring), 1);
-        if (ring) assert.ok(ringProgress(1500, ring) <= ringProgress(1500, ring - 1));
+test('שבע תמונות שונות על החבל, והכניסה מופיעה מהר', () => {
+    assert.equal(INTRO_PRINTS.length, 7); // הפריסה ב-hakafot.css מחושבת לשבע
+    assert.equal(new Set(INTRO_PRINTS.map(print => print.caption)).size, 7);
+    for (const { caption, art } of INTRO_PRINTS) {
+        assert.ok(caption && art.includes('<path'), caption);
+        assert.doesNotMatch(art, /undefined|NaN|href/, caption);
     }
-    assert.ok(ringProgress(INTRO_REVEAL_MS, 6) > .5, 'המעגל האחרון כבר כמעט סגור');
-    assert.ok(INTRO_REVEAL_MS <= 3500);
+    assert.ok(INTRO_REVEAL_MS <= 2000);
+    assert.ok(INTRO_PRINTS.length * PRINT_EVERY_MS <= 2000);
 });

@@ -1037,68 +1037,121 @@ body .gate .gate-title { font-weight: 700; font-size: clamp(1.5rem, 3vw, 2rem); 
 /* --- 11. הפתיח של הביקור הראשון (first-visit-intro.js) ----------------------- */
 html.intro-open { overflow: hidden; }
 .first-intro {
+  --print: clamp(112px, min(12.2vw, 23vh), 220px);
+  --sag: clamp(26px, 6vh, 64px);
+  --rope-top: clamp(64px, 10vh, 110px);
   position: fixed;
   inset: 0;
   z-index: 400;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  overflow: hidden auto;
+  background: radial-gradient(90% 70% at 50% 20%, var(--surface-2), transparent) var(--bg);
+  color: var(--ink-1);
+}
+.first-intro:focus { outline: none; }
+/* החבל: פרבולה שעומקה --sag, וכל תמונה תלויה בנקודה שלה (--at, מימין לשמאל) */
+.intro-line { position: relative; flex: none; inline-size: 100%; block-size: calc(var(--rope-top) + var(--sag) + var(--print) * 1.42); }
+.intro-rope { position: absolute; inset-inline: 0; inset-block-start: var(--rope-top); block-size: var(--sag); }
+.intro-rope svg { display: block; inline-size: 100%; block-size: 100%; overflow: visible; }
+.intro-rope path { fill: none; stroke: var(--ink-3); stroke-width: 2px; }
+.intro-rope-low { display: none; }
+.intro-print {
+  --at: calc(.085 + var(--i) * .1383);
+  --lean: calc((var(--i) - 3) * .9deg);
+  position: absolute;
+  inset-block-start: calc(var(--rope-top) + var(--sag) * 4 * var(--at) * (1 - var(--at)) - 6px);
+  right: calc(var(--at) * 100% - var(--print) / 2);
+  inline-size: var(--print);
+  margin: 0;
+  padding: calc(var(--print) * .055);
+  padding-block-end: 0;
+  background-color: #FBF8F2;
+  box-shadow: 0 14px 30px rgb(10 4 14 / .34);
+  rotate: var(--lean);
+  transform-origin: 50% 0;
+}
+/* אטב העץ */
+.intro-print::before {
+  content: "";
+  position: absolute;
+  z-index: 1;
+  inset-block-start: -9px;
+  inset-inline-start: calc(50% - 5px);
+  inline-size: 10px;
+  block-size: 30px;
+  border-radius: 3px;
+  background: linear-gradient(#0000 40%, #7E5A34 40% 50%, #0000 50%) #D3A56B;
+}
+.intro-photo { position: relative; aspect-ratio: 100 / 110; overflow: hidden; background-color: #E4DDD3; }
+.intro-photo > * { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; object-fit: cover; }
+.intro-print figcaption {
   display: grid;
   place-items: center;
-  overflow: hidden;
-  background-color: #150A18;
-  color: #F6F0FF;
-  color-scheme: dark;
+  block-size: calc(var(--print) * .2);
+  color: #35203B;
+  font: 600 calc(var(--print) * .096)/1 var(--font-serif);
 }
-.intro-threads { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; }
 .intro-stage {
   position: relative;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 18px;
+  gap: 16px;
   inline-size: min(92vw, 760px);
-  padding: 24px;
+  margin-block: auto;
+  padding: 20px 8px 28px;
   text-align: center;
 }
-.intro-count {
-  position: absolute;
-  inset: 0;
-  display: grid;
-  place-items: center;
-  font: 800 clamp(9rem, 34vw, 22rem)/1 var(--font-serif);
-  font-stretch: 72%;
-  opacity: 0;
-  pointer-events: none;
-}
-body .intro-title { margin: 0; color: inherit; font: 780 clamp(3rem, 10vw, 7.4rem)/1.02 var(--font-serif); font-stretch: 74%; }
-.intro-title small { display: block; margin-block-end: 4px; color: #C9BBD6; font: 600 clamp(1.1rem, 2.2vw, 1.7rem)/1.2 var(--font-serif); }
-.intro-lede { max-inline-size: 38ch; margin: 0; color: #DCD0E6; font-size: var(--t-body-lg); line-height: 1.6; text-wrap: balance; }
+body .intro-title { margin: 0; color: inherit; font: 780 clamp(2.8rem, min(9vw, 14vh), 6.6rem)/1.02 var(--font-serif); font-stretch: 74%; }
+.intro-title small { display: block; margin-block-end: 4px; color: var(--ink-3); font: 600 clamp(1.1rem, 2.2vw, 1.6rem)/1.2 var(--font-serif); }
+.intro-lede { max-inline-size: 44ch; margin: 0; color: var(--ink-2); font-size: var(--t-body-lg); line-height: 1.6; text-wrap: balance; }
 .intro-enter {
   min-block-size: 56px;
   margin-block-start: 6px;
   padding-inline: 38px;
   border: 0;
   border-radius: var(--r-pill);
-  background-color: #4DBDFF;
-  color: #06131F;
+  background-color: var(--accent);
+  color: var(--on-accent);
   font: 700 1.0625rem/1 var(--font-sans);
   cursor: pointer;
 }
-.intro-enter:hover { background-color: #7BD0FF; }
+.intro-enter:hover { background-color: var(--accent-strong); }
 .intro-skip {
   position: absolute;
-  inset-block-start: 18px;
+  inset-block-start: 14px;
   inset-inline-end: 18px;
   z-index: 2;
   min-block-size: 44px;
   padding-inline: 18px;
-  border: 1px solid rgb(246 240 255 / .3);
+  border: 1px solid var(--line-strong);
   border-radius: var(--r-pill);
-  background: rgb(21 10 24 / .6);
-  color: #F6F0FF;
+  background-color: var(--surface);
+  color: var(--ink-1);
   font: 600 var(--t-small)/1 var(--font-sans);
   cursor: pointer;
 }
-.first-intro button:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
-.first-intro.is-leaving { opacity: 0; pointer-events: none; transition: opacity 200ms linear; }
+.first-intro button:focus-visible { outline: 3px solid var(--ink-1); outline-offset: 3px; }
+.first-intro.is-leaving { opacity: 0; pointer-events: none; }
+/* מסך צר: שני חבלים, ארבע תמונות למעלה ושלוש מתחתן */
+@media (max-width: 700px) {
+  .first-intro { --print: min(22vw, 15.5vh); --sag: 20px; --rope-top: 78px; --row: calc(var(--print) * 1.36 + 34px); }
+  .intro-line { block-size: calc(var(--rope-top) + var(--row) + var(--sag) + var(--print) * 1.36); }
+  .intro-rope-low { display: block; inset-block-start: calc(var(--rope-top) + var(--row)); }
+  .intro-print { --at: calc(.14 + var(--i) * .24); }
+  .intro-print:nth-of-type(n + 5) {
+    --at: calc(.26 + (var(--i) - 4) * .24);
+    inset-block-start: calc(var(--rope-top) + var(--row) + var(--sag) * 4 * var(--at) * (1 - var(--at)) - 6px);
+  }
+  .intro-print::before { block-size: 22px; inset-block-start: -7px; }
+  .intro-print figcaption { font-size: calc(var(--print) * .125); }
+}
+/* מסך נמוך (טלפון לרוחב): רק הכותרת והכפתור */
+@media (max-height: 480px) {
+  .intro-line { display: none; }
+}
 
 /* --- 12. מעבר בהיר/כהה: המצב החדש נפרש כעיגול (toggleSiteTheme ב-app.js) ------ */
 html[data-theme-reveal]::view-transition-old(root),
@@ -1115,7 +1168,6 @@ html[data-theme-reveal]::view-transition-new(root) { animation: none; mix-blend-
   @keyframes thread-draw { from { clip-path: inset(0 0 0 100%); } }
   @keyframes dive-title { to { opacity: 0; scale: .8; } }
   @keyframes media-rise { from { opacity: .25; scale: .9; translate: 0 34px; } }
-  @keyframes count-pass { 0% { opacity: 0; transform: scale(.55); } 35%, 60% { opacity: .92; transform: scale(1); } 100% { opacity: 0; transform: scale(1.5); } }
 
   :root[data-motion="full"] .kinetic-letter {
     animation:
@@ -1155,22 +1207,43 @@ html[data-theme-reveal]::view-transition-new(root) { animation: none; mix-blend-
   .filter-count:not([hidden]) { animation: badge-pop 360ms var(--spring); }
   .photographer-toggle > button[aria-pressed="true"] .photographer-initial { animation: badge-pop 380ms var(--spring); }
 
-  /* הפתיח */
-  .intro-count.is-counting { animation: count-pass 460ms ease-out both; }
+  /* הפתיח: החבל נמתח, התמונות נתלות, מתנדנדות ומתפתחות */
+  .intro-rope { animation: thread-draw 700ms var(--ease-swing) backwards; }
+  .intro-print {
+    --wait: calc(250ms + var(--i) * var(--every));
+    animation: print-hang 1500ms ease-out var(--wait) backwards, print-sway 5.5s ease-in-out calc(var(--wait) + 1500ms) infinite;
+  }
+  .intro-photo > svg { animation: print-develop 1500ms ease-out calc(250ms + var(--i) * var(--every) + 350ms) backwards; }
+  .intro-photo > img { animation: print-develop 1200ms ease-out backwards; }
   .first-intro .intro-stage > * { opacity: 0; }
   .first-intro.is-revealed .intro-stage > * { opacity: 1; animation: rise-in 800ms var(--ease-swing) backwards; }
   .first-intro.is-revealed .intro-lede { animation-delay: 160ms; }
   .first-intro.is-revealed .intro-enter { animation-delay: 300ms; }
-  /* "כניסה": עוברים דרך המעגל, והדף מתגלה בתוכו */
+  @keyframes print-hang {
+    0% { opacity: 0; transform: translateY(-60px) rotate(-16deg); }
+    22% { opacity: 1; transform: rotate(11deg); }
+    45% { transform: rotate(-6deg); }
+    70% { transform: rotate(3deg); }
+    100% { transform: none; }
+  }
+  @keyframes print-sway { 25% { transform: rotate(1.1deg); } 75% { transform: rotate(-1.1deg); } }
+  @keyframes print-develop { from { opacity: 0; filter: grayscale(1) contrast(.4) brightness(1.5); } 50% { opacity: .8; filter: grayscale(.8) contrast(.8) brightness(1.15); } }
+  /* "כניסה": צמצם של מצלמה נפתח, והאתר מתגלה בתוכו */
   .first-intro.is-leaving {
     opacity: 1;
-    -webkit-mask-image: radial-gradient(circle at center, transparent var(--hole), #000 calc(var(--hole) + 90px));
-    mask-image: radial-gradient(circle at center, transparent var(--hole), #000 calc(var(--hole) + 90px));
-    animation: intro-dive 1050ms cubic-bezier(.6, 0, .3, 1) forwards;
+    clip-path: polygon(evenodd, 0 0, 100% 0, 100% 100%, 0 100%, 0 0,
+    calc(50% + var(--iris) * cos(var(--iris-turn) + 0deg)) calc(50% + var(--iris) * sin(var(--iris-turn) + 0deg)),
+    calc(50% + var(--iris) * cos(var(--iris-turn) + 45deg)) calc(50% + var(--iris) * sin(var(--iris-turn) + 45deg)),
+    calc(50% + var(--iris) * cos(var(--iris-turn) + 90deg)) calc(50% + var(--iris) * sin(var(--iris-turn) + 90deg)),
+    calc(50% + var(--iris) * cos(var(--iris-turn) + 135deg)) calc(50% + var(--iris) * sin(var(--iris-turn) + 135deg)),
+    calc(50% + var(--iris) * cos(var(--iris-turn) + 180deg)) calc(50% + var(--iris) * sin(var(--iris-turn) + 180deg)),
+    calc(50% + var(--iris) * cos(var(--iris-turn) + 225deg)) calc(50% + var(--iris) * sin(var(--iris-turn) + 225deg)),
+    calc(50% + var(--iris) * cos(var(--iris-turn) + 270deg)) calc(50% + var(--iris) * sin(var(--iris-turn) + 270deg)),
+    calc(50% + var(--iris) * cos(var(--iris-turn) + 315deg)) calc(50% + var(--iris) * sin(var(--iris-turn) + 315deg)),
+    calc(50% + var(--iris) * cos(var(--iris-turn) + 0deg)) calc(50% + var(--iris) * sin(var(--iris-turn) + 0deg)));
+    animation: intro-iris 1000ms cubic-bezier(.6, 0, .3, 1) forwards;
   }
-  .first-intro.is-leaving .intro-stage { animation: intro-stage-out 600ms ease-in forwards; }
-  @keyframes intro-dive { from { --hole: -90px; } to { --hole: 75vmax; } }
-  @keyframes intro-stage-out { to { opacity: 0; transform: scale(2.2); } }
+  @keyframes intro-iris { from { --iris: 0px; --iris-turn: 0deg; } to { --iris: 80vmax; --iris-turn: 100deg; } }
 
   /* תנועה שקשורה לגלילה: רק בדפדפן שתומך, והמצב הסופי הוא המצב הרגיל */
   @supports ((animation-timeline: view()) and (animation-range: entry)) {
@@ -1179,7 +1252,8 @@ html[data-theme-reveal]::view-transition-new(root) { animation: none; mix-blend-
     :root[data-motion="full"] #photosGrid .gallery-media:is(.is-loaded, .has-placeholder) { animation: media-rise linear both; animation-timeline: view(); animation-range: entry 0% entry 75%; }
   }
 }
-@property --hole { syntax: "<length>"; inherits: true; initial-value: -90px; }
+@property --iris { syntax: "<length>"; inherits: false; initial-value: 0px; }
+@property --iris-turn { syntax: "<angle>"; inherits: false; initial-value: 0deg; }
 /* "עצירת התנועה": אותו כלל כמו prefers-reduced-motion שב-styles.css, וגם כאן
    הוא חייב לגבור על כל אנימציה בכל קובץ. */
 :root[data-motion="calm"] :is(*, *::before, *::after) { animation-duration: .01ms !important; animation-delay: 0s !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
