@@ -446,6 +446,24 @@ function setText(id, text) {
 
 let activeViewId = 'dashboard';
 
+// רשימת התיקיות מתעדכנת כשהתיקיות מגיעות מהענן או משתנות בזמן שהמסך פתוח.
+// כשהפוקוס בתוך הרשימה הציור מחכה ליציאה ממנה, כדי לא לקטוע עבודה במקלדת.
+let adminFolderListWaiting = false;
+window.refreshAdminFolderList = function() {
+    const list = document.getElementById('adminFolderList');
+    if (!list || activeViewId !== 'folders') return;
+    if (!list.contains(document.activeElement)) {
+        window.renderAdminFolders?.();
+        return;
+    }
+    if (adminFolderListWaiting) return;
+    adminFolderListWaiting = true;
+    list.addEventListener('focusout', () => {
+        adminFolderListWaiting = false;
+        window.setTimeout(window.refreshAdminFolderList, 0);
+    }, { once: true });
+};
+
 function iconMarkup(name, size = 'w-4 h-4') {
     return `<i data-lucide="${window.safeIconName(name)}" class="${size}"></i>`;
 }

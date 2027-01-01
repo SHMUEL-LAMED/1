@@ -53,3 +53,34 @@ test('מועדפים שטעינתם נכשלה אינם נדרסים בהוספ�
     await page.evaluate(id => window.toggleFavorite(null, id), added);
     expect(worker.collection('userFavorites').get(DEFAULT_USER.uid).mediaIds).toEqual([...saved, added]);
 });
+
+test('רשימת התיקיות בלוח הניהול מתעדכנת מיד כשנוצרת תיקייה', async ({ page, worker }) => {
+    worker.seedFolders(BASE_FOLDERS).seedImages([imageRecord(1, { folderId: '1' })]);
+    await seedSession(page, { worker, role: 'admin' });
+    await page.goto('/admin.html#folders');
+    const rows = page.locator('#adminFolderList .admin-row-title');
+    await expect(rows.filter({ hasText: 'הקפות' })).toHaveCount(1);
+    await page.locator('#emptyFolderName').fill('צילומי משפחה');
+    await page.locator('#emptyFolderName').press('Enter');
+    await page.locator('#confirmApproveBtn').click();
+    await expect(rows.filter({ hasText: 'צילומי משפחה' })).toHaveCount(1);
+});
+
+test('חלון אישור שנפתח בזמן שפעולה קודמת מסתיימת נשאר פתוח ופועל', async ({ page, worker }) => {
+    worker.seedFolders(BASE_FOLDERS).seedImages([imageRecord(1, { folderId: '1' })]);
+    await seedSession(page, { worker, role: 'admin' });
+    await page.goto('/admin.html#folders');
+    await page.waitForFunction(() => window.state?.isAdminLoggedIn);
+    await page.evaluate(async () => {
+        let finish;
+        window.showConfirm('ראשון', '', () => new Promise(resolve => { finish = resolve; }));
+        const first = window.approveConfirmAction();
+        window.showConfirm('שני', '', () => { window.secondApproved = true; });
+        finish();
+        await first;
+    });
+    await expect(page.locator('#confirmTitle')).toHaveText('שני');
+    await page.locator('#confirmApproveBtn').click();
+    await expect.poll(() => page.evaluate(() => window.secondApproved)).toBe(true);
+    await expect(page.locator('#confirmModal')).toBeHidden();
+});

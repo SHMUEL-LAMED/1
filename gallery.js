@@ -2731,7 +2731,10 @@ window.populateFolderSelects = function() {
     };
     window.renderFolders = function() {
         clearTimeout(_folderTimer);
-        _folderTimer = setTimeout(window._doRenderFolders, 50);
+        _folderTimer = setTimeout(() => {
+            window._doRenderFolders();
+            window.refreshAdminFolderList?.();
+        }, 50);
     };
 })();
 
