@@ -435,7 +435,9 @@ export default {
         return await clearResolvedClientErrors(request, env);
       }
       return json(request, { success: false, message: "הנתיב המבוקש אינו קיים." }, 404);
-    } catch (error) {
+    } catch (caught) {
+      // קידוד פגום בכתובת (למשל %E0%A4) הוא בקשה שגויה ולא תקלה בשרת.
+      const error = caught instanceof URIError ? apiError("הכתובת אינה תקינה.", 400, "invalid_path") : caught;
       console.error("Worker request failed", error);
       const status = Number(error?.status) || 500;
       // רק כשלונות פנימיים נרשמים ליומן השגיאות; 4xx הן תשובות צפויות.

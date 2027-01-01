@@ -695,6 +695,9 @@ export class FakeWorker {
                 throw apiError('מבנה המסמך אינו תקין.', 400, 'invalid_document');
             }
             const existing = docs.get(documentId) || null;
+            // כמו ב-Worker: מעלה כותב לגלריה רק פריטים משלו, ומונה הצפיות נספר בשרת.
+            const uploaderWrite = collectionName === 'images' && !['admin', 'super_admin'].includes(actor.role);
+            if (uploaderWrite && existing && existing.uploadedBy !== actor.uid) throw apiError('אפשר לשנות רק פריטים שהעלית בעצמך.', 403, 'permission_denied');
             let nextData = resolveDataOperations(payload.data, existing || {});
             if (payload.merge === true) nextData = { ...(existing || {}), ...nextData };
             if (['images', 'pendingImages'].includes(collectionName)) {
@@ -732,6 +735,10 @@ export class FakeWorker {
             if (collectionName === 'pendingImages' && !['admin', 'super_admin'].includes(actor.role)) {
                 if (existing?.uploadedBy && existing.uploadedBy !== actor.uid) throw apiError('אין הרשאה לפעולה זו.', 403, 'permission_denied');
                 nextData = { ...nextData, uploadedBy: actor.uid, status: 'pending' };
+            }
+            if (uploaderWrite) nextData = { ...nextData, uploadedBy: actor.uid };
+            if (collectionName === 'mediaStats') {
+                nextData = { ...(existing || {}), id: documentId, views: (Number(existing?.views) || 0) + 1, lastViewedAt: Date.now() };
             }
             if (collectionName === 'pendingImages' && !existing && ['admin', 'super_admin'].includes(actor.role)) this.users.rejections.delete(documentId);
             docs.set(documentId, nextData);

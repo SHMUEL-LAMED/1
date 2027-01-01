@@ -50,7 +50,7 @@ window.CLOUD_BACKGROUND_JOBS = true;
 // גרסת האתר, כפי שהיא מצורפת לכל דיווח שגיאה. אין לקוד גישה ל-git, ולכן
 // הערך חייב להיות זהה ל-CACHE_VERSION שב-sw.js ולעלות יחד איתו בכל פריסה;
 // error-monitor.test.mjs נועל את ההתאמה בין השניים.
-const SITE_VERSION = 'v98';
+const SITE_VERSION = 'v99';
 window.SITE_VERSION = SITE_VERSION;
 
 // מודולים שנקודות הכניסה שלהם נמצאות כולן מאחורי פעולה מפורשת של המשתמש
@@ -679,6 +679,9 @@ window.checkSuperAdminPermission = checkSuperAdminPermission;
 
 let pendingConfirmAction = null;
 let confirmActionRunning = false;
+// מספר החלון הנוכחי: פעולה שהסתיימה סוגרת רק את החלון שלה, ולא חלון אישור
+// חדש שנפתח בינתיים.
+let confirmDialogId = 0;
 
 function resetConfirmButtons() {
     const approveBtn = document.getElementById('confirmApproveBtn');
@@ -699,6 +702,7 @@ window.cancelConfirmAction = cancelConfirmAction;
 async function approveConfirmAction() {
     if (confirmActionRunning || typeof pendingConfirmAction !== 'function') return;
     const action = pendingConfirmAction;
+    const dialogId = confirmDialogId;
     pendingConfirmAction = null;
     confirmActionRunning = true;
 
@@ -709,12 +713,12 @@ async function approveConfirmAction() {
 
     try {
         await action();
-        closeModal('confirmModal');
+        if (dialogId === confirmDialogId) closeModal('confirmModal');
     } catch (error) {
         console.error('Confirmed action failed:', error);
         showNotification('הפעולה נכשלה. נסה שוב.', false);
     } finally {
-        resetConfirmButtons();
+        if (dialogId === confirmDialogId) resetConfirmButtons();
     }
 }
 window.approveConfirmAction = approveConfirmAction;
@@ -727,6 +731,7 @@ function showConfirm(title, message, onApprove) {
     const msgEl = document.getElementById('confirmMessage');
     if (titleEl) titleEl.innerText = title;
     if (msgEl) msgEl.innerText = message;
+    confirmDialogId += 1;
     pendingConfirmAction = typeof onApprove === 'function' ? onApprove : null;
     resetConfirmButtons();
     openModal('confirmModal');

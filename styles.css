@@ -1330,6 +1330,10 @@ body .admin-menu-search input:focus { min-block-size: 34px; }
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+@media (max-width: 767px) {
+  .admin-panel-head h3 > span { white-space: normal; }
+  .admin-panel-head:has(> .admin-help-link:nth-child(2):last-child) > h3 { flex: 1 1 0; }
+}
 .admin-panel-body {
   display: flex;
   flex-direction: column;
@@ -1882,11 +1886,13 @@ html[data-api-environment="staging"] .env-ribbon {
     inset-block-end: -10px;
   }
   body .brand-title,
-  .brand-title { font-size: 1.125rem; }
+  .brand-title { font-size: clamp(.875rem, calc(10vw - 18px), 1.125rem); }
   .header-actions { gap: 4px; }
   /* התווית נחתכת חזותית בלבד; role=status נשאר נגיש */
   .header-status { gap: 0; font-size: 0; line-height: 0; }
-  .header-status::before { margin-inline: 6px; }
+  .header-status::before { margin-inline: 2px; }
+  /* הגלריה נעולה: כרטיס השער כבר אומר זאת, והמקום נשאר לשם האתר */
+  body.gallery-locked .header-status,
   /* נקודה ירוקה בלי מילים אינה אומרת כלום; שאר המצבים נשארים */
   .header-status[data-state="online"] { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
   .theme-toggle {

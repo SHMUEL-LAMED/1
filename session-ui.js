@@ -340,7 +340,7 @@ function updateIdentityCards(currentUser, approvalStatus, role, state) {
         document.getElementById('floatingUserPanelBadge'),
         approvalStatus,
         role,
-        'inline-flex mt-1 text-[9px] px-2 py-0.5 rounded-full font-bold border'
+        'inline-flex mt-1 text-[11px] px-2 py-0.5 rounded-full font-bold border'
     );
 
     // תיבת ההודעות של המשתמש מצוירת רק אחרי שמודול הצ׳אט ירד.
@@ -360,7 +360,7 @@ function updateIdentityCards(currentUser, approvalStatus, role, state) {
         document.getElementById('googleUserRoleBadge'),
         approvalStatus,
         role,
-        'inline-flex mt-1 text-[9px] px-2 py-0.5 rounded-full font-bold border'
+        'inline-flex mt-1 text-[11px] px-2 py-0.5 rounded-full font-bold border'
     );
 
     const googleUserApprovalText = document.getElementById('googleUserApprovalText');
@@ -415,7 +415,7 @@ function updateSessionStatusBadge(state, approvalStatus, role) {
     if (userArea) userArea.classList.remove('hidden');
     if (!statusBadge) return;
 
-    const baseClass = 'text-[10px] px-2 py-0.5 rounded-full font-bold';
+    const baseClass = 'text-[11px] px-2 py-0.5 rounded-full font-bold';
     if (state.isAdminLoggedIn) {
         statusBadge.className = `${baseClass} bg-emerald-500/10 text-emerald-400 border border-emerald-500/20`;
         statusBadge.innerText = state.isSuperAdmin ? 'ניהול־על פעיל' : 'ניהול פעיל';

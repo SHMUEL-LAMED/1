@@ -418,7 +418,7 @@ async function initFirebase() {
                 if(floatingSignedOutView) floatingSignedOutView.classList.remove('hidden');
                 if(floatingSignedInView) floatingSignedInView.classList.add('hidden');
                 if(floatingWidgetBadge) floatingWidgetBadge.classList.add('hidden');
-                if(floatingInboxList) floatingInboxList.innerHTML = '<p class="text-[10px] text-slate-500 text-center py-4">התחבר כדי לראות הודעות.</p>';
+                if(floatingInboxList) floatingInboxList.innerHTML = '<p class="text-[11px] text-slate-500 text-center py-4">התחבר כדי לראות הודעות.</p>';
     
                 window.clearDriveConnection?.();
                 window.firestoreUnsubscribers.forEach(unsubscribe => { try { unsubscribe(); } catch (error) {} });
@@ -438,6 +438,7 @@ async function initFirebase() {
                 window.state.images = [];
                 window.state.folders = defaultFolders();
                 window.state.favorites = new Set();
+                window.state.favoritesLoadedFor = '';
                 window.state.selectedMediaIds = new Set();
                 window.state.bulkSelectionMode = false;
                 clearPrivateGalleryViews();
@@ -664,6 +665,7 @@ function setupFirestoreListeners(user) {
             const previous = window.state.favorites || new Set();
             const changed = ids.length !== previous.size || ids.some(id => !previous.has(id));
             window.state.favorites = new Set(ids);
+            window.state.favoritesLoadedFor = user.uid;
             window.renderFolders?.();
             window.renderImages?.();
             // תצוגת המועדפים נטענת לפי מזהים; שינוי ברשימה (למשל מלשונית

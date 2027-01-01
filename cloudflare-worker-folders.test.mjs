@@ -551,3 +551,104 @@ test("מזהה עריכה בתצוגות: רק מנהל, בפורמט תקין, 
   assert.equal(video.payload.code, "media_edit_unsupported");
   assert.equal(readDocument("images", "img-1").variants, undefined);
 });
+
+test("העלאה עם מזהה של פריט של משתמש אחר נדחית ואינה מחליפה את התצוגות שלו", async () => {
+  const original = { thumb: { key: "variants/img-1/thumb.webp", url: `${API}/media/variants/img-1/thumb.webp` } };
+  putDocument("images", "img-1", { id: "img-1", folderId: "a", uploadedBy: "google-admin", variants: original });
+  putDocument("pendingImages", "wait-1", { id: "wait-1", uploadedBy: "google-admin", status: "pending" });
+  const fields = imageId => ({
+    file: new File([new Uint8Array(50).fill(2)], "x.webp", { type: "image/webp" }),
+    imageId, title: "x", variant_thumb: webp("thumb.webp"), variantsMeta: VARIANT_META
+  });
+  for (const token of ["viewer-token", "uploader-token"]) {
+    for (const imageId of ["img-1", "wait-1"]) {
+      const upload = await call(multipartRequest("/upload", fields(imageId), token));
+      assert.equal(upload.status, 403, `${token} ${imageId} ${upload.text}`);
+    }
+    const resumable = await call(jsonRequest("/upload/multipart/create", "POST", { imageId: "img-1", mimeType: "image/webp", size: 50 }, token));
+    assert.notEqual(resumable.status, 201);
+    const pending = await call(jsonRequest("/data/pendingImages/img-1", "PUT", { data: { id: "img-1", title: "x" } }, token));
+    assert.equal(pending.status, 403, pending.text);
+  }
+  assert.equal(bucket.objects.size, 0);
+  assert.deepEqual(readDocument("images", "img-1").variants, original);
+
+  // פריט משלו (העלאה חוזרת) ופריט חדש ממשיכים לעבוד, וגם מנהל אינו מוגבל.
+  putDocument("images", "mine", { id: "mine", folderId: "a", uploadedBy: "google-uploader" });
+  assert.equal((await call(multipartRequest("/upload", fields("mine"), "uploader-token"))).status, 201);
+  assert.equal((await call(multipartRequest("/upload", fields("fresh"), "viewer-token"))).status, 201);
+  assert.equal((await call(multipartRequest("/upload", fields("img-1")))).status, 201);
+});
+
+// --- קבצים של משתמש אחר, הודעות בשם המנהל וכתובות פגומות ---
+
+test("מי שאינו מנהל אינו רושם פריט שמצביע על קובץ של משתמש אחר", async () => {
+  const foreign = "approved/google-admin/img-1.jpg";
+  for (const [token, collection, uid] of [["uploader-token", "images", "google-uploader"], ["viewer-token", "pendingImages", "google-viewer"]]) {
+    const write = (id, data) => call(jsonRequest(`/data/${collection}/${id}`, "PUT", { data: { id, title: "x", ...data } }, token));
+    for (const data of [
+      { r2Key: foreign }, { thumbnailR2Key: foreign }, { r2Key: [foreign] }, { r2Key: `approved/${uid}/../google-admin/img-1.jpg` },
+      { url: `${API}/media/${foreign}` }, { thumbnailUrl: `${API}/media/approved/google%2Dadmin/img-1.jpg` },
+      { url: `${API}/media/approved%2Fgoogle-admin%2Fimg-1.jpg` }, { url: `${API}/media/approved%252Fgoogle-admin%252Fimg-1.jpg` }
+    ]) {
+      const result = await write("stolen", data);
+      assert.ok([400, 403].includes(result.status), `${JSON.stringify(data)} ${result.text}`);
+      assert.equal(readDocument(collection, "stolen"), null);
+    }
+    const key = `${collection === "images" ? "approved" : "pending"}/${uid}/own.jpg`;
+    const own = await write(`own-${uid}`, { r2Key: key, url: `${API}/media/${key}`, thumbnailR2Key: key.replace("own", "own_thumb") });
+    assert.equal(own.status, 200, own.text);
+    assert.equal((await write(`own-${uid}`, { r2Key: foreign })).status, 403);
+  }
+  // רשומה ישנה שהערך כבר שמור בה ניתנת לעריכה, ומנהל אינו מוגבל.
+  putDocument("images", "legacy", { id: "legacy", uploadedBy: "google-uploader", r2Key: foreign });
+  assert.equal((await putImage("legacy", { title: "חדש", r2Key: foreign }, "uploader-token")).status, 200);
+  assert.equal((await putImage("by-admin", { r2Key: "approved/google-uploader/own.jpg" })).status, 200);
+  // מזהה שתפוס בידי פריט ממתין של אחר.
+  putDocument("pendingImages", "wait-1", { id: "wait-1", uploadedBy: "google-viewer", status: "pending" });
+  assert.equal((await putImage("wait-1", { title: "x" }, "uploader-token")).status, 403);
+});
+
+test("מחיקה סופית אינה מוחקת קובץ שפריט אחר עדיין משתמש בו", async () => {
+  const key = "approved/google-admin/img-1.jpg";
+  const remove = () => call(jsonRequest(`/media/${key}`, "DELETE", undefined, "super-token"));
+  await bucket.put(key, new Uint8Array(4));
+  putDocument("images", "img-1", { id: "img-1", r2Key: key });
+  putDocument("trashItems", "trash-1", { id: "trash-1", originalType: "image", originalId: "other", record: { id: "other", r2Key: key } });
+  const kept = await remove();
+  assert.equal(kept.status, 200, kept.text);
+  assert.equal(kept.payload.kept, true);
+  assert.ok(bucket.objects.has(key));
+
+  // נשארה רק הרשומה שנמחקת עכשיו. תיעוד של פריט שאושר אינו מחזיק את הקובץ.
+  database.database.exec("DELETE FROM gallery_documents WHERE document_id = 'trash-1'");
+  putDocument("pendingImages", "img-1", { id: "img-1", status: "approved", thumbnailR2Key: key });
+  const removed = await remove();
+  assert.equal(removed.status, 200, removed.text);
+  assert.equal(bucket.objects.has(key), false);
+});
+
+test("משתמש אינו משנה את השיחה שלו בכתיבת הפרופיל; הצ׳אט עצמו ממשיך לעבוד", async () => {
+  const forged = [{ id: "fake", direction: "admin_to_user", sender: "מנהל הגלריה", text: "מזויף", sentAt: Date.now() }];
+  const write = (data, merge) => call(jsonRequest("/data/userProfiles/google-viewer", "PUT", { data, merge }, "viewer-token"));
+  assert.equal((await write({ displayName: "ישראל", messages: forged }, true)).status, 200);
+  assert.equal(readDocument("userProfiles", "google-viewer").messages, undefined);
+
+  const sent = await call(jsonRequest("/chat/messages", "POST", {
+    conversationUid: "google-viewer", action: "append", message: { id: "real", text: "שלום" }
+  }, "viewer-token"));
+  assert.equal(sent.status, 200, sent.text);
+  for (const merge of [true, false]) {
+    assert.equal((await write({ displayName: "ישראל", messages: forged }, merge)).status, 200);
+    const saved = readDocument("userProfiles", "google-viewer");
+    assert.deepEqual(saved.messages.map(message => [message.id, message.direction]), [["real", "user_to_admin"]]);
+    assert.equal(saved.displayName, "ישראל");
+  }
+});
+
+test("קידוד פגום בכתובת מוחזר כבקשה שגויה ולא כתקלת שרת", async () => {
+  for (const [path, method] of [["/data/images/%E0%A4", "GET"], ["/drive/media/%E0%A4", "POST"], ["/media/probe/%E0%A4", "GET"], ["/maintenance/backups/%E0%A4", "GET"], ["/album/file/%E0%A4/x", "GET"]]) {
+    const result = await call(jsonRequest(path, method, undefined, "super-token"));
+    assert.equal(result.status, 400, `${path} ${result.text}`);
+  }
+});

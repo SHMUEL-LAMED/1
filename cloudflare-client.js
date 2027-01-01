@@ -423,7 +423,9 @@ async function cleanupEmptyGalleryFolders() {
     const id = String(folder?.id || "").trim();
     return id && id !== "all" && folder?.isDefault !== true;
   });
-  if (!folders.length) return;
+  // רק תיקייה שסנכרון Drive יצר נמחקת כשהיא ריקה. תיקייה שאדם יצר נשארת עד
+  // שמישהו מוחק אותה — ייתכן שהוכנה מראש לאירוע שעוד לא הועלו ממנו תמונות.
+  if (!folders.some(folder => folder.syncedFromDrive === true)) return;
 
   emptyFolderCleanupRunning = true;
   try {
@@ -468,6 +470,9 @@ async function cleanupEmptyGalleryFolders() {
       for (const [folderId, count] of Object.entries(counts)) {
         if (count > 0) markFolderAndParents(folderId);
       }
+    }
+    for (const folder of folders) {
+      if (folder.syncedFromDrive !== true) markFolderAndParents(folder.id);
     }
 
     const emptyFolders = folders

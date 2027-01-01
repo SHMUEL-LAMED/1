@@ -244,10 +244,28 @@ function clearTempSearchFilter() {
     window.renderImages();
 }
 
+const FAVORITES_LIMIT = 1000;
+
+// השמירה כותבת את הרשימה כולה, ולכן אסור לשמור לפני שהרשימה הקיימת נקראה
+// מהשרת: אחרת מועדף אחד חדש היה מוחק את כל הקודמים. אם הטעינה הראשונה
+// נכשלה, הרשימה נקראת כאן; כישלון נוסף נזרק והשמירה אינה מתבצעת.
+async function ensureFavoritesLoaded() {
+    const uid = window.state.currentUser?.uid;
+    if (!uid || window.state.favoritesLoadedFor === uid) return;
+    const { doc, getDoc } = window.firestoreModules;
+    const snapshot = await getDoc(doc(window.db, 'artifacts', window.appId, 'public', 'data', 'userFavorites', uid));
+    // בזמן ההמתנה ההאזנה עצמה הספיקה לטעון, או שהמשתמש התחלף.
+    if (window.state.currentUser?.uid !== uid) throw new Error('המשתמש התחלף בזמן טעינת המועדפים.');
+    if (window.state.favoritesLoadedFor === uid) return;
+    const ids = snapshot.exists() && Array.isArray(snapshot.data()?.mediaIds) ? snapshot.data().mediaIds : [];
+    window.state.favorites = new Set(ids.map(safeRecordId).filter(Boolean));
+    window.state.favoritesLoadedFor = uid;
+}
+
 async function saveFavorites() {
     if (!window.db || !window.state.currentUser?.uid) return;
     const { doc, setDoc } = window.firestoreModules;
-    const favoriteIds = Array.from(window.state.favorites).map(safeRecordId).filter(Boolean).slice(0, 1000);
+    const favoriteIds = Array.from(window.state.favorites).map(safeRecordId).filter(Boolean);
     await setDoc(doc(window.db, 'artifacts', window.appId, 'public', 'data', 'userFavorites', window.state.currentUser.uid), {
         mediaIds: favoriteIds,
         updatedAt: Date.now()
@@ -263,7 +281,18 @@ window.toggleFavorite = async function(event, mediaId) {
     }
     const id = window.safeRecordId(mediaId);
     if (!id) return;
+    try {
+        await ensureFavoritesLoaded();
+    } catch (error) {
+        console.warn('Favorites load failed:', error);
+        window.showNotification('המועדפים שלך לא נטענו, ולכן השינוי לא נשמר. נסה שוב בעוד רגע.', false);
+        return;
+    }
     const wasFavorite = window.state.favorites.has(id);
+    if (!wasFavorite && window.state.favorites.size >= FAVORITES_LIMIT) {
+        window.showNotification(`אפשר לשמור עד ${FAVORITES_LIMIT} מועדפים. הסר מועדף קיים כדי להוסיף חדש.`, false);
+        return;
+    }
     if (wasFavorite) window.state.favorites.delete(id);
     else window.state.favorites.add(id);
     window.renderFolders();
@@ -955,6 +984,28 @@ function scopedGalleryImages() {
         filtered = filtered.filter(img => img.folderId === window.state.activeFolderId);
     }
     return filtered;
+}
+
+// הרשת ריקה: למה, ומה אפשר לעשות. תיקייה ריקה אינה "ארכיון ריק".
+function emptyGalleryMessage() {
+    const state = window.state;
+    if (state.imagesError) return ['הפריטים לא נטענו', 'אפשר לבדוק את החיבור לרשת ולרענן את הדף.'];
+    if (state.tempSearchResults != null || String(state.searchQuery || '').trim()) return ['לא נמצאו פריטים', 'אפשר לנסות מילה אחרת או לנקות את החיפוש.'];
+    if (window.hasActiveGalleryFilters()) return ['אין פריטים שמתאימים לסינון', 'אפשר לשנות את הסינון או לנקות אותו.'];
+    if (state.activeFolderId === 'favorites') return ['עדיין אין מועדפים', 'לחיצה על הלב שעל תמונה שומרת אותה כאן.'];
+    if (state.activeFolderId === 'all') return ['הארכיון ריק כרגע', 'תמונות וסרטונים יופיעו כאן אחרי שיועלו.'];
+    const nested = (state.folders || []).some(folder => folder.parentId && folder.parentId === state.activeFolderId);
+    return nested
+        ? ['אין פריטים בתיקייה עצמה', 'אפשר להיכנס לתת־התיקיות שלה.']
+        : ['התיקייה ריקה', 'עדיין לא הועלו אליה תמונות או סרטונים.'];
+}
+
+function describeEmptyGallery() {
+    const [title, text] = emptyGalleryMessage();
+    const titleElement = document.getElementById('emptyStateTitle');
+    const textElement = document.getElementById('emptyStateText');
+    if (titleElement) titleElement.textContent = title;
+    if (textElement) textElement.textContent = text;
 }
 
 // שנה וחודש עבריים: האפשרויות נגזרות מהפריטים שבתיקייה הפעילה (מה שנטען),
@@ -2082,6 +2133,7 @@ window._doRenderImages = function() {
         grid.classList.add('hidden');
         // בזמן טעינת תיקייה אין עדיין מה להציג — וגם לא "אין פריטים".
         const loading = Boolean(window.state.imagesLoading);
+        describeEmptyGallery();
         emptyState.classList.toggle('hidden', loading); emptyState.classList.toggle('flex', !loading);
         updateGalleryLoadMore();
         window.noteGalleryRendered?.();
@@ -2582,6 +2634,8 @@ function requestMoreImagesFromCloud() {
     }
     galleryCloudRequest = request
         .then(result => {
+            // התיקייה הוחלפה בזמן הבקשה: התשובה שייכת לתיקייה הקודמת.
+            if (result?.stale) return { added: 0, done: false, stale: true };
             if (result?.done === true) window.state.imagesHasMore = false;
             return { added: Number(result?.added) || 0, done: result?.done === true };
         }, error => {
@@ -2590,7 +2644,7 @@ function requestMoreImagesFromCloud() {
         })
         .then(result => {
             galleryCloudRequest = null;
-            if (result.added <= 0) galleryCloudStalledAt = (window.state.images || []).length;
+            if (result.added <= 0 && !result.stale) galleryCloudStalledAt = (window.state.images || []).length;
             // מה שנוסף ל-state.images נכנס לרשימה הממוינת: הרשת מתעדכנת במקום
             // (אותה תצוגה, אותו מספר כרטיסים) ואז מקבלת את המנה הבאה.
             window._doRenderImages();
@@ -2702,7 +2756,10 @@ window.populateFolderSelects = function() {
     };
     window.renderFolders = function() {
         clearTimeout(_folderTimer);
-        _folderTimer = setTimeout(window._doRenderFolders, 50);
+        _folderTimer = setTimeout(() => {
+            window._doRenderFolders();
+            window.refreshAdminFolderList?.();
+        }, 50);
     };
 })();
 
@@ -2956,7 +3013,7 @@ window.renderSelectedUploadQueue = function(inputIds, containerId) {
         const body = document.createElement('div');
         body.className = 'min-w-0 flex-1';
         const name = document.createElement('p');
-        name.className = 'text-[10px] font-bold text-slate-200 truncate';
+        name.className = 'text-[11px] font-bold text-slate-200 truncate';
         name.textContent = displayName;
         const size = document.createElement('p');
         size.className = 'upload-queue-size text-[8px] text-slate-500';
@@ -2979,7 +3036,7 @@ window.renderSelectedUploadQueue = function(inputIds, containerId) {
         track.appendChild(bar);
         body.append(name, size, track);
         const status = document.createElement('span');
-        status.className = 'upload-queue-status text-[9px] text-slate-400';
+        status.className = 'upload-queue-status text-[11px] text-slate-400';
         status.textContent = 'ממתין';
         const cancel = document.createElement('button');
         cancel.type = 'button';
@@ -3043,7 +3100,7 @@ function updateUploadQueueItem(containerId, index, state, label, progress) {
     row.dataset.uploadState = state;
     if (status) {
         if (status.textContent !== label) status.textContent = label;
-        status.className = `upload-queue-status text-[9px] ${UPLOAD_STATE_TEXT_CLASS[state] || 'text-slate-400'}`;
+        status.className = `upload-queue-status text-[11px] ${UPLOAD_STATE_TEXT_CLASS[state] || 'text-slate-400'}`;
     }
     const value = state === 'success' ? 1 : progress;
     if (typeof value === 'number' && Number.isFinite(value)) {
