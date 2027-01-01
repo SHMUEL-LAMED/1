@@ -1,6 +1,7 @@
 // סטטיסטיקת שימוש ותקציב אחסון.
 import {
-  requireUser
+  requireUser,
+  signSessionPayload
 } from "./auth.js";
 import {
   saveBackgroundDocument
@@ -8,6 +9,9 @@ import {
 import {
   MAINTENANCE_DAY_MS
 } from "./config.js";
+import {
+  bumpDataVersion
+} from "./data.js";
 import {
   runDatabaseStatements
 } from "./faces.js";
@@ -21,7 +25,8 @@ import {
 } from "./schema.js";
 import {
   apiError,
-  json
+  json,
+  parseDocumentData
 } from "./util.js";
 
 // --- ניהול: סטטיסטיקות שימוש, אחסון ועלויות, פעולות על כמה משתמשים והערות פנימיות ---
@@ -94,6 +99,46 @@ export function normalizeUsageCounts(value) {
     if (Number.isFinite(amount) && amount > 0) counts[metric] = Math.min(limit, amount);
   }
   return counts;
+}
+
+// צפייה בפריט נספרת פעם אחת ביום (UTC) לכל משתמש, גם אם הבקשה נשלחת שוב ושוב.
+// הסימון "כבר נספר" הוא חתימה במפתח השרת, בלי מזהה משתמש או פריט, והוא נמחק
+// בצפייה הראשונה של יום אחר. היום בתחילת המפתח, ולכן המחיקה סורקת רק ישנים.
+const MEDIA_VIEW_PREFIX = "view:";
+
+async function recordMediaView(env, uid, imageId) {
+  const now = Date.now();
+  const today = `${MEDIA_VIEW_PREFIX}${usageDay(now)}:`;
+  const mark = `${today}${await signSessionPayload(env, `view:${usageDay(now)}:${uid}:${imageId}`)}`;
+  const added = await env.GALLERY_DB.prepare(
+    `INSERT INTO request_rate_limits (bucket_key, window_started_at, request_count)
+     VALUES (?, ?, 1) ON CONFLICT(bucket_key) DO NOTHING RETURNING bucket_key`
+  ).bind(mark, usageDayStart(now)).first();
+  if (added) {
+    try {
+      // העלאת המונה בשאילתה אחת: צפיות של כמה משתמשים יחד אינן מתנגשות. הבעלים
+      // ריק, כדי שלא יישמר מי צפה אחרון.
+      await env.GALLERY_DB.prepare(
+        `INSERT INTO gallery_documents (collection_name, document_id, data_json, owner_uid, created_at, updated_at)
+         VALUES ('mediaStats', ?1, json_object('id', ?1, 'views', 1, 'lastViewedAt', ?2), NULL, ?2, ?2)
+         ON CONFLICT(collection_name, document_id) DO UPDATE SET
+           data_json = json_set(gallery_documents.data_json, '$.id', ?1, '$.lastViewedAt', ?2,
+             '$.views', MAX(0, CAST(COALESCE(json_extract(gallery_documents.data_json, '$.views'), 0) AS INTEGER)) + 1),
+           owner_uid = NULL,
+           updated_at = MAX(?2, gallery_documents.updated_at + 1)`
+      ).bind(imageId, now).run();
+    } catch (error) {
+      await env.GALLERY_DB.prepare("DELETE FROM request_rate_limits WHERE bucket_key = ?").bind(mark).run();
+      throw error;
+    }
+    await env.GALLERY_DB.prepare(
+      "DELETE FROM request_rate_limits WHERE bucket_key >= ? AND bucket_key < ?"
+    ).bind(MEDIA_VIEW_PREFIX, today).run();
+    await bumpDataVersion(env, "mediaStats");
+  }
+  return parseDocumentData(await env.GALLERY_DB.prepare(
+    "SELECT data_json FROM gallery_documents WHERE collection_name = 'mediaStats' AND document_id = ?"
+  ).bind(imageId).first());
 }
 
 // POST /stats/beacon — { counts: { views, downloads, zipDownloads, zipItems } }.
@@ -379,6 +424,7 @@ export {
   usageDay,
   usageDayStart,
   usageIncrementStatement,
+  recordMediaView,
   recordUsage,
   receiveUsageBeacon,
   usageRangeDays,

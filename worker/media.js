@@ -4,6 +4,7 @@ import {
   requireUser
 } from "./auth.js";
 import {
+  actorCanAccessConversation,
   actorCanAccessLegacyChatAttachment
 } from "./chat.js";
 import {
@@ -250,7 +251,7 @@ async function uploadImage(request, env) {
       .replace(/[^a-zA-Z0-9_-]/g, "")
       .slice(0, 160);
     if (!conversationUid) throw apiError("מזהה השיחה אינו תקין.", 400, "invalid_conversation");
-    if (!["admin", "super_admin"].includes(user.role) && conversationUid !== user.uid) {
+    if (!actorCanAccessConversation(user, conversationUid)) {
       throw apiError("אין הרשאה לצרף קובץ לשיחה הזו.", 403, "permission_denied");
     }
   }
@@ -781,7 +782,7 @@ async function serveImage(request, env, pathname, url = null) {
   if (key.startsWith("chat/")) {
     pathActor = await dataActor(request, env);
     const conversationUid = key.split("/")[1] || "";
-    if (pathActor.uid !== conversationUid && !["admin", "super_admin"].includes(pathActor.role)) {
+    if (!actorCanAccessConversation(pathActor, conversationUid)) {
       throw apiError("אין הרשאה לפתוח קובץ מהשיחה הזו.", 403, "permission_denied");
     }
   }
@@ -816,12 +817,17 @@ async function serveImage(request, env, pathname, url = null) {
     const match = rangeHeader.match(/^bytes=(\d*)-(\d*)$/i);
     if (match) {
       const size = objectHead.size;
-      let start = match[1] ? Number(match[1]) : Math.max(0, size - Number(match[2] || 0));
-      let end = match[2] ? Number(match[2]) : size - 1;
-      if (Number.isFinite(start) && Number.isFinite(end) && start >= 0 && start <= end && start < size) {
-        end = Math.min(end, size - 1);
-        requestedRange = { offset: start, length: end - start + 1, total: size };
+      // bytes=-500 הוא 500 הבתים האחרונים, ולא טווח שמסתיים בבית 500.
+      const suffix = !match[1] && match[2] !== "";
+      const start = suffix ? Math.max(0, size - Number(match[2])) : Number(match[1] || NaN);
+      const end = suffix || !match[2] ? size - 1 : Math.min(Number(match[2]), size - 1);
+      if (start >= size && size > 0) {
+        return new Response(null, {
+          status: 416,
+          headers: { ...corsHeaders(request), "Content-Range": `bytes */${size}`, "Cache-Control": "no-store" }
+        });
       }
+      if (start <= end) requestedRange = { offset: start, length: end - start + 1, total: size };
     }
   }
   const object = firstPart || await env.GALLERY_BUCKET.get(
@@ -960,7 +966,7 @@ async function deleteImage(request, env, pathname) {
   if (key.startsWith("chat/")) {
     const actor = await dataActor(request, env);
     const conversationUid = key.split("/")[1] || "";
-    if (actor.uid !== conversationUid && !["admin", "super_admin"].includes(actor.role)) {
+    if (!actorCanAccessConversation(actor, conversationUid)) {
       throw apiError("אין הרשאה למחוק קובץ מהשיחה הזו.", 403, "permission_denied");
     }
   } else {

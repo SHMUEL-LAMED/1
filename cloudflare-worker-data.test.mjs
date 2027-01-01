@@ -527,17 +527,38 @@ test("an uploader writes only their own gallery items, and always under their ow
   assert.equal(read("mine").uploadedBy, "google-uploader");
 });
 
-test("the server counts views itself and ignores the numbers a browser sends", async () => {
+test("the server counts views itself, once a day per user, and ignores the numbers a browser sends", async t => {
   const { database } = await freshDatabase({ gallery: false });
   const env = environment(database);
-  const put = data => worker.fetch(apiRequest("/data/mediaStats/image-1", "PUT", { data, merge: true }), env);
+  const put = (data, token = "viewer-token", id = "image-1") => worker.fetch(apiRequest(`/data/mediaStats/${id}`, "PUT", { data, merge: true }, token), env);
+  const marks = () => database.database.prepare("SELECT bucket_key FROM request_rate_limits WHERE bucket_key LIKE 'view:%'").all().map(row => row.bucket_key);
 
   const first = await readJson(await put({ id: "image-1", views: { __cloudflareOperation: "increment", amount: 1 }, lastViewedAt: 5 }));
   assert.equal(first.data.views, 1);
-  const forged = await readJson(await put({ id: "other", views: 99999999, likes: -5 }));
+  assert.ok(first.data.lastViewedAt > 5);
+  const forged = await readJson(await put({ id: "other", views: 99999999, likes: -5 }, "viewer2-token"));
   assert.equal(forged.data.views, 2);
   assert.equal(forged.data.id, "image-1");
   assert.equal(forged.data.likes, undefined);
-  const jump = await readJson(await put({ views: { __cloudflareOperation: "increment", amount: 5000 } }));
+  const jump = await readJson(await put({ views: { __cloudflareOperation: "increment", amount: 5000 } }, "admin-token"));
   assert.equal(jump.data.views, 3);
+
+  // אותו משתמש שוב ושוב, גם במקביל: המונה אינו זז. פריט אחר נספר בנפרד.
+  for (const response of await Promise.all(Array.from({ length: 5 }, () => put({ views: 1 })))) {
+    assert.equal((await readJson(response)).data.views, 3);
+  }
+  const together = await Promise.all(["viewer-token", "viewer2-token", "admin-token"].map(token => put({}, token, "image-2")));
+  assert.ok(together.every(response => response.status === 200));
+  assert.equal((await readJson(await put({}, "viewer-token", "image-2"))).data.views, 3);
+
+  // לא נשמר מי צפה במה.
+  assert.equal(marks().length, 6);
+  assert.ok(marks().every(key => !/google|image-/.test(key)));
+  assert.equal(database.database.prepare("SELECT COUNT(*) AS n FROM gallery_documents WHERE collection_name = 'mediaStats' AND owner_uid IS NOT NULL").get().n, 0);
+
+  // למחרת נספר שוב, והסימונים של אתמול נמחקים.
+  const tomorrow = Date.now() + 24 * 60 * 60 * 1000;
+  t.mock.method(Date, "now", () => tomorrow);
+  assert.equal((await readJson(await put({}))).data.views, 4);
+  assert.equal(marks().length, 1);
 });

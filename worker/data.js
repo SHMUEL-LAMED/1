@@ -46,6 +46,7 @@ import {
   ensureDatabaseSchema
 } from "./schema.js";
 import {
+  recordMediaView,
   recordUsage
 } from "./stats.js";
 import {
@@ -483,6 +484,12 @@ async function handleDataRequest(request, env, url, ctx) {
     if (!payload.data || typeof payload.data !== "object" || Array.isArray(payload.data)) {
       throw apiError("מבנה המסמך אינו תקין.", 400, "invalid_document");
     }
+    // מונה הצפיות: השרת סופר. מה שהדפדפן שלח אינו נשמר, כדי שאיש לא יקבע
+    // מספר כרצונו או יוסיף שדות.
+    if (collectionName === "mediaStats") {
+      const data = await recordMediaView(env, actor.uid, documentId);
+      return json(request, { success: true, id: documentId, data });
+    }
     const existingRow = await env.GALLERY_DB.prepare(
       "SELECT data_json, owner_uid, created_at, updated_at FROM gallery_documents WHERE collection_name = ? AND document_id = ?"
     ).bind(collectionName, documentId).first();
@@ -622,16 +629,6 @@ async function handleDataRequest(request, env, url, ctx) {
       assertOwnMediaFiles(nextData, existing, actor.uid);
       nextData = { ...nextData, uploadedBy: actor.uid };
       delete nextData.uid;
-    }
-    // מונה הצפיות: כל כתיבה היא צפייה אחת, והשרת סופר. מה שהדפדפן שלח אינו
-    // נשמר, כדי שאיש לא יקבע מספר כרצונו או יוסיף שדות.
-    if (collectionName === "mediaStats") {
-      nextData = {
-        ...existing,
-        id: documentId,
-        views: Math.max(0, Math.floor(Number(existing.views) || 0)) + 1,
-        lastViewedAt: Date.now()
-      };
     }
     if (collectionName === "userProfiles" && actor.initialAdmin && documentId === actor.uid) {
       nextData = { ...nextData, uid: actor.uid, email: actor.email, status: "approved", role: "super_admin" };
