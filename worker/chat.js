@@ -213,6 +213,13 @@ async function handleChatMessages(request, env) {
   throw apiError("השיחה השתנתה במקביל. נסה שוב.", 409, "chat_write_conflict");
 }
 
+// קובץ מצורף פתוח למי שהשיחה עצמה פתוחה לו: בעל השיחה ומנהל־על (כמו
+// ב-/chat/messages). מנהל בדרגה 3 אינו רואה שיחות, ולכן גם לא את הקבצים שבהן.
+function actorCanAccessConversation(actor, conversationUid) {
+  if (actor.uid === conversationUid || actor.initialAdmin) return true;
+  return actor.role === "super_admin" && (actor.status === undefined || actor.status === "approved");
+}
+
 async function actorCanAccessLegacyChatAttachment(actor, env, key) {
   if (actor.initialAdmin || actor.role === "super_admin") return true;
   const row = await env.GALLERY_DB.prepare(
@@ -240,5 +247,6 @@ export {
   chatAttachmentKeys,
   cleanupRemovedChatAttachments,
   handleChatMessages,
+  actorCanAccessConversation,
   actorCanAccessLegacyChatAttachment
 };

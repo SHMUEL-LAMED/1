@@ -71,10 +71,15 @@ class MockR2 {
   constructor() { this.objects = new Map(); }
   async put(key, body, options = {}) {
     const bytes = body instanceof ArrayBuffer ? new Uint8Array(body) : new Uint8Array(await new Response(body).arrayBuffer());
-    this.objects.set(key, { key, bytes, customMetadata: { ...(options.customMetadata || {}) } });
+    this.objects.set(key, { key, bytes, size: bytes.length, customMetadata: { ...(options.customMetadata || {}) } });
     return {};
   }
-  async get(key) { return this.objects.get(key) || null; }
+  async get(key, { range } = {}) {
+    const object = this.objects.get(key);
+    if (!object) return null;
+    const body = range ? object.bytes.slice(range.offset, range.offset + range.length) : object.bytes;
+    return { ...object, body, httpEtag: '"etag"', writeHttpMetadata() {} };
+  }
   async head(key) { return this.objects.get(key) || null; }
   async delete(keys) { for (const key of [].concat(keys)) this.objects.delete(key); }
   async list({ prefix = "" } = {}) {
@@ -651,4 +656,42 @@ test("קידוד פגום בכתובת מוחזר כבקשה שגויה ולא �
     const result = await call(jsonRequest(path, method, undefined, "super-token"));
     assert.equal(result.status, 400, `${path} ${result.text}`);
   }
+});
+
+test("קובץ מצורף בצ׳אט פתוח רק לבעל השיחה ולמנהל־על", async () => {
+  const key = "chat/google-viewer/google-viewer/doc-1.pdf";
+  const attach = token => call(multipartRequest("/upload", {
+    file: new File([new Uint8Array(20)], "doc.pdf", { type: "application/pdf" }), imageId: "doc-1", context: "chat", conversationUid: "google-viewer"
+  }, token));
+  for (const token of ["admin-token", "uploader-token"]) {
+    await bucket.put(key, new Uint8Array(20).buffer);
+    assert.equal((await call(jsonRequest(`/media/${key}`, "GET", undefined, token))).status, 403, token);
+    assert.equal((await call(jsonRequest(`/media/${key}`, "DELETE", undefined, token))).status, 403, token);
+    assert.equal((await attach(token)).status, 403, token);
+    assert.ok(bucket.objects.has(key));
+  }
+  for (const token of ["viewer-token", "super-token"]) {
+    await bucket.put(key, new Uint8Array(20).buffer);
+    assert.equal((await call(jsonRequest(`/media/${key}`, "GET", undefined, token))).status, 200, token);
+    assert.equal((await call(jsonRequest(`/media/${key}`, "DELETE", undefined, token))).status, 200, token);
+    assert.equal((await attach(token)).status, 201, token);
+  }
+});
+
+test("טווח מסוף הקובץ מחזיר את הבתים האחרונים, וטווח שמעבר לסוף נדחה", async () => {
+  const key = "approved/google-admin/clip.mp4";
+  await bucket.put(key, Uint8Array.from({ length: 100 }, (_, index) => index).buffer);
+  const read = async range => {
+    const response = await worker.fetch(new Request(`${API}/media/${key}`, { headers: headersFor("viewer-token", { Range: range }) }), environment);
+    return [response.status, response.headers.get("Content-Range"), [...new Uint8Array(await response.arrayBuffer())]];
+  };
+  const bytes = (from, to) => Array.from({ length: to - from + 1 }, (_, index) => from + index);
+  assert.deepEqual(await read("bytes=-10"), [206, "bytes 90-99/100", bytes(90, 99)]);
+  assert.deepEqual(await read("bytes=-500"), [206, "bytes 0-99/100", bytes(0, 99)]);
+  assert.deepEqual(await read("bytes=0-4"), [206, "bytes 0-4/100", bytes(0, 4)]);
+  assert.deepEqual(await read("bytes=95-"), [206, "bytes 95-99/100", bytes(95, 99)]);
+  assert.deepEqual(await read("bytes=98-400"), [206, "bytes 98-99/100", bytes(98, 99)]);
+  assert.deepEqual(await read("bytes=100-"), [416, "bytes */100", []]);
+  assert.deepEqual(await read("bytes=-0"), [416, "bytes */100", []]);
+  for (const ignored of ["bytes=-", "bytes=9-3", "bytes=0-1,5-6"]) assert.equal((await read(ignored))[0], 200, ignored);
 });
