@@ -137,6 +137,21 @@ function mediaUrl(request, key, env) {
   return `${origin}/media/${encodedKey}`;
 }
 
+// המזהה נבחר בדפדפן, והתצוגות המקדימות נשמרות לפיו. מי שאינו מנהל אינו רשאי
+// להעלות תחת מזהה של פריט קיים של משתמש אחר: כך היה מחליף את התצוגות שלו.
+async function assertMediaIdAvailable(env, imageId, user) {
+  if (["admin", "super_admin"].includes(user.role)) return;
+  await ensureDatabaseSchema(env);
+  for (const collectionName of ["images", "pendingImages"]) {
+    const row = await readGalleryDocumentRow(env, collectionName, imageId);
+    if (!row) continue;
+    const record = parseDocumentData(row);
+    if (String(record.uploadedBy || record.r2OwnerUid || row.owner_uid || "") !== user.uid) {
+      throw apiError("המזהה שייך לפריט של משתמש אחר. נסה להעלות שוב.", 403, "permission_denied");
+    }
+  }
+}
+
 async function uploadImage(request, env) {
   const user = await requireUser(request, env, ["viewer", "uploader", "admin", "super_admin"]);
   await consumeRateLimit(env, `upload:${user.uid}`, UPLOAD_RATE_LIMIT, UPLOAD_RATE_WINDOW_MS);
@@ -210,6 +225,8 @@ async function uploadImage(request, env) {
   // הרקע המטושטש אינו חלק חובה: ערך פסול פשוט אינו נשמר, וההעלאה ממשיכה.
   const placeholder = isChatAttachment ? "" : normalizeMediaPlaceholder(form.get("placeholder"));
   const capturedAt = isChatAttachment ? "" : sanitizeCapturedAt(form.get("capturedAt"));
+
+  if (!isChatAttachment) await assertMediaIdAvailable(env, imageId, user);
 
   await env.GALLERY_BUCKET.put(key, await file.arrayBuffer(), {
     httpMetadata: { contentType: mimeType },
@@ -405,6 +422,7 @@ async function createMultipartUpload(request, env) {
   const key = `${state}/${user.uid}/${imageId}.${extension}`;
   const mediaType = isImage ? "image" : "video";
 
+  await assertMediaIdAvailable(env, imageId, user);
   await expireStaleUploadSessions(env, user.uid);
   const multipart = await env.GALLERY_BUCKET.createMultipartUpload(key, {
     httpMetadata: { contentType: mimeType },
@@ -508,6 +526,7 @@ async function completeMultipartUpload(request, env) {
   const key = String(session.object_key);
   const imageId = String(session.image_id);
   const state = String(session.state);
+  await assertMediaIdAvailable(env, imageId, user);
   const multipart = env.GALLERY_BUCKET.resumeMultipartUpload(key, uploadId);
   await multipart.complete(parts.map(part => ({ partNumber: part.partNumber, etag: part.etag })));
   await bumpDataVersion(env, state === "pending" ? "pendingImages" : "images");
@@ -1372,6 +1391,7 @@ export {
   decodeObjectKey,
   publicApiOrigin,
   mediaUrl,
+  assertMediaIdAvailable,
   uploadImage,
   sanitizeUploadName,
   sanitizeCapturedAt,

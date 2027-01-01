@@ -244,10 +244,28 @@ function clearTempSearchFilter() {
     window.renderImages();
 }
 
+const FAVORITES_LIMIT = 1000;
+
+// השמירה כותבת את הרשימה כולה, ולכן אסור לשמור לפני שהרשימה הקיימת נקראה
+// מהשרת: אחרת מועדף אחד חדש היה מוחק את כל הקודמים. אם הטעינה הראשונה
+// נכשלה, הרשימה נקראת כאן; כישלון נוסף נזרק והשמירה אינה מתבצעת.
+async function ensureFavoritesLoaded() {
+    const uid = window.state.currentUser?.uid;
+    if (!uid || window.state.favoritesLoadedFor === uid) return;
+    const { doc, getDoc } = window.firestoreModules;
+    const snapshot = await getDoc(doc(window.db, 'artifacts', window.appId, 'public', 'data', 'userFavorites', uid));
+    // בזמן ההמתנה ההאזנה עצמה הספיקה לטעון, או שהמשתמש התחלף.
+    if (window.state.currentUser?.uid !== uid) throw new Error('המשתמש התחלף בזמן טעינת המועדפים.');
+    if (window.state.favoritesLoadedFor === uid) return;
+    const ids = snapshot.exists() && Array.isArray(snapshot.data()?.mediaIds) ? snapshot.data().mediaIds : [];
+    window.state.favorites = new Set(ids.map(safeRecordId).filter(Boolean));
+    window.state.favoritesLoadedFor = uid;
+}
+
 async function saveFavorites() {
     if (!window.db || !window.state.currentUser?.uid) return;
     const { doc, setDoc } = window.firestoreModules;
-    const favoriteIds = Array.from(window.state.favorites).map(safeRecordId).filter(Boolean).slice(0, 1000);
+    const favoriteIds = Array.from(window.state.favorites).map(safeRecordId).filter(Boolean);
     await setDoc(doc(window.db, 'artifacts', window.appId, 'public', 'data', 'userFavorites', window.state.currentUser.uid), {
         mediaIds: favoriteIds,
         updatedAt: Date.now()
@@ -263,7 +281,18 @@ window.toggleFavorite = async function(event, mediaId) {
     }
     const id = window.safeRecordId(mediaId);
     if (!id) return;
+    try {
+        await ensureFavoritesLoaded();
+    } catch (error) {
+        console.warn('Favorites load failed:', error);
+        window.showNotification('המועדפים שלך לא נטענו, ולכן השינוי לא נשמר. נסה שוב בעוד רגע.', false);
+        return;
+    }
     const wasFavorite = window.state.favorites.has(id);
+    if (!wasFavorite && window.state.favorites.size >= FAVORITES_LIMIT) {
+        window.showNotification(`אפשר לשמור עד ${FAVORITES_LIMIT} מועדפים. הסר מועדף קיים כדי להוסיף חדש.`, false);
+        return;
+    }
     if (wasFavorite) window.state.favorites.delete(id);
     else window.state.favorites.add(id);
     window.renderFolders();

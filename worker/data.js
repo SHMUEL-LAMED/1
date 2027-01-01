@@ -37,6 +37,7 @@ import {
   normalizeImageArrangeFields
 } from "./folders.js";
 import {
+  assertMediaIdAvailable,
   deleteMediaVariantsForImage,
   readGalleryDocumentRow
 } from "./media.js";
@@ -482,9 +483,15 @@ async function handleDataRequest(request, env, url, ctx) {
       throw apiError("מבנה המסמך אינו תקין.", 400, "invalid_document");
     }
     const existingRow = await env.GALLERY_DB.prepare(
-      "SELECT data_json, created_at, updated_at FROM gallery_documents WHERE collection_name = ? AND document_id = ?"
+      "SELECT data_json, owner_uid, created_at, updated_at FROM gallery_documents WHERE collection_name = ? AND document_id = ?"
     ).bind(collectionName, documentId).first();
     const existing = parseDocumentData(existingRow);
+    // מעלה (דרגה 2) כותב לגלריה רק פריטים משלו. ברשומה ישנה בלי uploadedBy
+    // הבעלים הוא מי שכתב אותה (owner_uid).
+    const uploaderWrite = collectionName === "images" && !["admin", "super_admin"].includes(actor.role);
+    if (uploaderWrite && existingRow && String(existing.uploadedBy || existingRow.owner_uid || "") !== actor.uid) {
+      throw apiError("אפשר לשנות רק פריטים שהעלית בעצמך.", 403, "permission_denied");
+    }
     let nextData = resolveDataOperations(payload.data, existing);
     if (payload.merge === true) nextData = { ...existing, ...nextData };
     // לקוח שכותב רשומת מדיה שלמה מעותק ישן (בלי variants) אינו מוחק את התצוגות
@@ -601,8 +608,24 @@ async function handleDataRequest(request, env, url, ctx) {
       if (existingRow && existing.status === "approved") {
         throw apiError("הפריט כבר אושר.", 409, "already_approved");
       }
+      // באישור הרשומה נכתבת לגלריה תחת אותו מזהה, ולכן אסור לו להיות תפוס.
+      if (!existingRow) await assertMediaIdAvailable(env, documentId, actor);
       nextData = { ...nextData, uploadedBy: actor.uid, status: "pending" };
       delete nextData.uid;
+    }
+    if (uploaderWrite) {
+      nextData = { ...nextData, uploadedBy: actor.uid };
+      delete nextData.uid;
+    }
+    // מונה הצפיות: כל כתיבה היא צפייה אחת, והשרת סופר. מה שהדפדפן שלח אינו
+    // נשמר, כדי שאיש לא יקבע מספר כרצונו או יוסיף שדות.
+    if (collectionName === "mediaStats") {
+      nextData = {
+        ...existing,
+        id: documentId,
+        views: Math.max(0, Math.floor(Number(existing.views) || 0)) + 1,
+        lastViewedAt: Date.now()
+      };
     }
     if (collectionName === "userProfiles" && actor.initialAdmin && documentId === actor.uid) {
       nextData = { ...nextData, uid: actor.uid, email: actor.email, status: "approved", role: "super_admin" };

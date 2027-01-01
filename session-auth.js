@@ -438,6 +438,7 @@ async function initFirebase() {
                 window.state.images = [];
                 window.state.folders = defaultFolders();
                 window.state.favorites = new Set();
+                window.state.favoritesLoadedFor = '';
                 window.state.selectedMediaIds = new Set();
                 window.state.bulkSelectionMode = false;
                 clearPrivateGalleryViews();
@@ -664,6 +665,7 @@ function setupFirestoreListeners(user) {
             const previous = window.state.favorites || new Set();
             const changed = ids.length !== previous.size || ids.some(id => !previous.has(id));
             window.state.favorites = new Set(ids);
+            window.state.favoritesLoadedFor = user.uid;
             window.renderFolders?.();
             window.renderImages?.();
             // תצוגת המועדפים נטענת לפי מזהים; שינוי ברשימה (למשל מלשונית

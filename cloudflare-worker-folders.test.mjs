@@ -551,3 +551,31 @@ test("מזהה עריכה בתצוגות: רק מנהל, בפורמט תקין, 
   assert.equal(video.payload.code, "media_edit_unsupported");
   assert.equal(readDocument("images", "img-1").variants, undefined);
 });
+
+test("העלאה עם מזהה של פריט של משתמש אחר נדחית ואינה מחליפה את התצוגות שלו", async () => {
+  const original = { thumb: { key: "variants/img-1/thumb.webp", url: `${API}/media/variants/img-1/thumb.webp` } };
+  putDocument("images", "img-1", { id: "img-1", folderId: "a", uploadedBy: "google-admin", variants: original });
+  putDocument("pendingImages", "wait-1", { id: "wait-1", uploadedBy: "google-admin", status: "pending" });
+  const fields = imageId => ({
+    file: new File([new Uint8Array(50).fill(2)], "x.webp", { type: "image/webp" }),
+    imageId, title: "x", variant_thumb: webp("thumb.webp"), variantsMeta: VARIANT_META
+  });
+  for (const token of ["viewer-token", "uploader-token"]) {
+    for (const imageId of ["img-1", "wait-1"]) {
+      const upload = await call(multipartRequest("/upload", fields(imageId), token));
+      assert.equal(upload.status, 403, `${token} ${imageId} ${upload.text}`);
+    }
+    const resumable = await call(jsonRequest("/upload/multipart/create", "POST", { imageId: "img-1", mimeType: "image/webp", size: 50 }, token));
+    assert.notEqual(resumable.status, 201);
+    const pending = await call(jsonRequest("/data/pendingImages/img-1", "PUT", { data: { id: "img-1", title: "x" } }, token));
+    assert.equal(pending.status, 403, pending.text);
+  }
+  assert.equal(bucket.objects.size, 0);
+  assert.deepEqual(readDocument("images", "img-1").variants, original);
+
+  // פריט משלו (העלאה חוזרת) ופריט חדש ממשיכים לעבוד, וגם מנהל אינו מוגבל.
+  putDocument("images", "mine", { id: "mine", folderId: "a", uploadedBy: "google-uploader" });
+  assert.equal((await call(multipartRequest("/upload", fields("mine"), "uploader-token"))).status, 201);
+  assert.equal((await call(multipartRequest("/upload", fields("fresh"), "viewer-token"))).status, 201);
+  assert.equal((await call(multipartRequest("/upload", fields("img-1")))).status, 201);
+});

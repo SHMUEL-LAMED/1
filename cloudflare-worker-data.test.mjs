@@ -493,3 +493,51 @@ test("permissions are unchanged: a pending user cannot list, count or filter ima
   assert.equal(favorites.status, 403);
   assert.equal(cache.puts.length, 0);
 });
+
+test("an uploader writes only their own gallery items, and always under their own name", async () => {
+  const { database } = await freshDatabase({ gallery: false });
+  const env = environment(database);
+  const read = id => JSON.parse(database.database.prepare(
+    "SELECT data_json FROM gallery_documents WHERE collection_name = 'images' AND document_id = ?"
+  ).get(id).data_json);
+  const put = (id, data, token, merge = false) => worker.fetch(apiRequest(`/data/images/${id}`, "PUT", { data, merge }, token), env);
+
+  await readJson(await put("by-admin", { id: "by-admin", title: "מקור", uploadedBy: "google-admin" }, "admin-token"));
+  await readJson(await put("by-admin", { title: "נדרס" }, "uploader-token"), 403);
+  await readJson(await put("by-admin", { title: "נדרס", uploadedBy: "google-uploader" }, "uploader-token", true), 403);
+  assert.equal(read("by-admin").title, "מקור");
+
+  // פריט חדש נרשם על שם החשבון המאומת, גם אם הדפדפן כתב משהו אחר.
+  await readJson(await put("mine", { id: "mine", title: "שלי", uploadedBy: "google-admin", uid: "google-admin" }, "uploader-token"));
+  assert.equal(read("mine").uploadedBy, "google-uploader");
+  assert.equal(read("mine").uid, undefined);
+  await readJson(await put("mine", { title: "תוקן" }, "uploader-token", true));
+  assert.equal(read("mine").title, "תוקן");
+
+  // רשומה ישנה בלי uploadedBy: הבעלים הוא מי שכתב אותה.
+  const legacy = database.database.prepare(
+    "INSERT INTO gallery_documents (collection_name, document_id, data_json, owner_uid, created_at, updated_at) VALUES ('images', ?, '{\"title\":\"ישן\"}', ?, 1, 1)"
+  );
+  legacy.run("legacy-mine", "google-uploader");
+  legacy.run("legacy-other", "google-admin");
+  await readJson(await put("legacy-mine", { title: "חדש" }, "uploader-token"));
+  await readJson(await put("legacy-other", { title: "חדש" }, "uploader-token"), 403);
+  // מנהל ממשיך לערוך כל פריט, והמעלה המקורי נשמר.
+  await readJson(await put("mine", { title: "מנהל" }, "admin-token", true));
+  assert.equal(read("mine").uploadedBy, "google-uploader");
+});
+
+test("the server counts views itself and ignores the numbers a browser sends", async () => {
+  const { database } = await freshDatabase({ gallery: false });
+  const env = environment(database);
+  const put = data => worker.fetch(apiRequest("/data/mediaStats/image-1", "PUT", { data, merge: true }), env);
+
+  const first = await readJson(await put({ id: "image-1", views: { __cloudflareOperation: "increment", amount: 1 }, lastViewedAt: 5 }));
+  assert.equal(first.data.views, 1);
+  const forged = await readJson(await put({ id: "other", views: 99999999, likes: -5 }));
+  assert.equal(forged.data.views, 2);
+  assert.equal(forged.data.id, "image-1");
+  assert.equal(forged.data.likes, undefined);
+  const jump = await readJson(await put({ views: { __cloudflareOperation: "increment", amount: 5000 } }));
+  assert.equal(jump.data.views, 3);
+});

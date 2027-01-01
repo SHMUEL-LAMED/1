@@ -423,11 +423,11 @@ test("a caption edited by an admin is never overwritten by the AI", async () => 
 });
 
 test("description fields: stale copies keep them, only admins change them, and every value is normalized", async () => {
-  putDocument("images", "photo1", imageFields("photo1", { caption: "כיתוב קיים", sceneTags: ["dance"], captionSource: "ai", aiCaptionVersion: 1 }));
+  putDocument("images", "photo1", imageFields("photo1", { uploadedBy: "google-uploader", caption: "כיתוב קיים", sceneTags: ["dance"], captionSource: "ai", aiCaptionVersion: 1 }));
   const put = (token, data, merge = false) => worker.fetch(jsonRequest("/data/images/photo1", "PUT", { data, merge }, token), environment);
 
   // עותק ישן בלי השדות (למשל העברה לתיקייה) אינו מוחק אותם.
-  assert.equal((await put("admin-token", imageFields("photo1", { folderId: "2" }))).status, 200);
+  assert.equal((await put("admin-token", imageFields("photo1", { folderId: "2", uploadedBy: "google-uploader" }))).status, 200);
   let saved = readDocument("images", "photo1");
   assert.equal(saved.folderId, "2");
   assert.equal(saved.caption, "כיתוב קיים");
