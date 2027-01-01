@@ -2611,6 +2611,8 @@ function requestMoreImagesFromCloud() {
     }
     galleryCloudRequest = request
         .then(result => {
+            // התיקייה הוחלפה בזמן הבקשה: התשובה שייכת לתיקייה הקודמת.
+            if (result?.stale) return { added: 0, done: false, stale: true };
             if (result?.done === true) window.state.imagesHasMore = false;
             return { added: Number(result?.added) || 0, done: result?.done === true };
         }, error => {
@@ -2619,7 +2621,7 @@ function requestMoreImagesFromCloud() {
         })
         .then(result => {
             galleryCloudRequest = null;
-            if (result.added <= 0) galleryCloudStalledAt = (window.state.images || []).length;
+            if (result.added <= 0 && !result.stale) galleryCloudStalledAt = (window.state.images || []).length;
             // מה שנוסף ל-state.images נכנס לרשימה הממוינת: הרשת מתעדכנת במקום
             // (אותה תצוגה, אותו מספר כרטיסים) ואז מקבלת את המנה הבאה.
             window._doRenderImages();

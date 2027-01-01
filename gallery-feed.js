@@ -42,6 +42,7 @@ const COUNTS_REFRESH_DELAY_MS = 2500;
 const feedCache = new Map();
 let activeLoadToken = 0;
 let loadMorePromise = null;
+let loadMoreFolderId = '';
 let knownLatestIds = null;
 let countsRefreshTimer = null;
 let feedStopped = true;
@@ -134,14 +135,16 @@ async function loadFolderImages(folderId, { force = false } = {}) {
 }
 
 // העמוד הבא של התיקייה הפעילה. מחזיר {added, done}; קריאה כפולה בזמן
-// שבקשה רצה מקבלת את אותה הבטחה.
+// שבקשה רצה מקבלת את אותה הבטחה. בקשה שרצה עבור תיקייה אחרת מסתיימת קודם,
+// ורק אז נטען העמוד של התיקייה הפעילה. stale — התיקייה הוחלפה בינתיים,
+// והתוצאה אינה אומרת דבר על התיקייה שעל המסך.
 function loadMoreImages() {
-    if (loadMorePromise) return loadMorePromise;
-    if (feedStopped) return Promise.resolve({ added: 0, done: true, inactive: true });
     const id = activeFolderId();
+    if (loadMorePromise) return loadMoreFolderId === id ? loadMorePromise : loadMorePromise.then(() => loadMoreImages());
+    if (feedStopped) return Promise.resolve({ added: 0, done: true, inactive: true });
     const entry = feedCache.get(id);
     if (!entry || !entry.hasMore || !entry.nextCursor) return Promise.resolve({ added: 0, done: true });
-    const token = activeLoadToken;
+    loadMoreFolderId = id;
     window.state.imagesLoadingMore = true;
     window.updateGalleryLoadMore?.();
     loadMorePromise = (async () => {
@@ -152,11 +155,13 @@ function loadMoreImages() {
             entry.items.push(...fresh);
             entry.nextCursor = page.nextCursor;
             entry.hasMore = page.hasMore;
-            if (token === activeLoadToken && activeFolderId() === id) applyFeed(id, entry);
+            if (activeFolderId() !== id) return { added: fresh.length, done: !entry.hasMore, stale: true };
+            // גם מי שעבר תיקייה וחזר לפני שהעמוד הגיע רואה אותו.
+            if (feedCache.get(id) === entry && !window.state.imagesLoading) applyFeed(id, entry);
             return { added: fresh.length, done: !entry.hasMore };
         } catch (error) {
             showLoadError(error);
-            return { added: 0, done: false, error };
+            return { added: 0, done: false, error, stale: activeFolderId() !== id };
         } finally {
             window.state.imagesLoadingMore = false;
             loadMorePromise = null;

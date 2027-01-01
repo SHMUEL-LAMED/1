@@ -38,6 +38,7 @@ import {
 } from "./folders.js";
 import {
   assertMediaIdAvailable,
+  assertOwnMediaFiles,
   deleteMediaVariantsForImage,
   readGalleryDocumentRow
 } from "./media.js";
@@ -582,7 +583,9 @@ async function handleDataRequest(request, env, url, ctx) {
       };
       // "הגיע מהזמנה לאירוע" נכתב רק בשרת (redeemInvite); המשתמש אינו יכול
       // לסמן את עצמו כמוזמן כדי להיראות אמין יותר בבקשת ההצטרפות.
-      for (const field of INVITE_PROFILE_FIELDS) {
+      // גם השיחה נכתבת רק דרך /chat/messages, שקובע שם מי השולח. אחרת המשתמש
+      // היה כותב לעצמו הודעה בשם המנהל, או דורס הודעה שהגיעה בינתיים.
+      for (const field of [...INVITE_PROFILE_FIELDS, "messages"]) {
         if (existing[field] !== undefined) nextData[field] = existing[field];
         else delete nextData[field];
       }
@@ -610,10 +613,13 @@ async function handleDataRequest(request, env, url, ctx) {
       }
       // באישור הרשומה נכתבת לגלריה תחת אותו מזהה, ולכן אסור לו להיות תפוס.
       if (!existingRow) await assertMediaIdAvailable(env, documentId, actor);
+      assertOwnMediaFiles(nextData, existing, actor.uid);
       nextData = { ...nextData, uploadedBy: actor.uid, status: "pending" };
       delete nextData.uid;
     }
     if (uploaderWrite) {
+      if (!existingRow) await assertMediaIdAvailable(env, documentId, actor);
+      assertOwnMediaFiles(nextData, existing, actor.uid);
       nextData = { ...nextData, uploadedBy: actor.uid };
       delete nextData.uid;
     }
