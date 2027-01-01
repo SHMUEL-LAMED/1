@@ -307,14 +307,14 @@ window.renderActiveConversation = function() {
     if (!entries.length) {
         const empty = document.createElement('div');
         empty.className = 'h-full flex flex-col items-center justify-center text-center text-slate-500 gap-3';
-        empty.innerHTML = '<i data-lucide="message-circle" class="w-10 h-10 text-cyan-300/60"></i><p class="text-sm font-bold">עדיין אין הודעות בשיחה</p><p class="text-[10px]">כתוב הודעה ראשונה למטה.</p>';
+        empty.innerHTML = '<i data-lucide="message-circle" class="w-10 h-10 text-cyan-300/60"></i><p class="text-sm font-bold">עדיין אין הודעות בשיחה</p><p class="text-[11px]">כתוב הודעה ראשונה למטה.</p>';
         stream.appendChild(empty);
     } else {
         entries.forEach(entry => {
             const bubble = document.createElement('article');
             bubble.className = `conversation-bubble ${entry.direction === 'user_to_admin' ? 'is-user' : 'is-admin'} ${entry.sticker && !entry.text && !entry.attachment ? 'is-sticker' : ''}`;
             const sender = document.createElement('strong');
-            sender.className = 'block text-[9px] mb-1 opacity-70';
+            sender.className = 'block text-[11px] mb-1 opacity-70';
             sender.textContent = entry.direction === 'user_to_admin'
                 ? (profile?.displayName || entry.sender || 'משתמש')
                 : (entry.sender || 'מנהל הגלריה');
@@ -378,7 +378,7 @@ window.renderActiveConversation = function() {
                     name.className = 'block text-[11px] truncate';
                     name.textContent = entry.attachment.name;
                     const size = document.createElement('small');
-                    size.className = 'block mt-0.5 text-[9px] opacity-65';
+                    size.className = 'block mt-0.5 text-[11px] opacity-65';
                     const sizeLabel = entry.attachment.size ? window.formatBytes(entry.attachment.size) : 'קובץ מצורף';
                     size.textContent = `${sizeLabel} · ${canPreview ? 'לחץ לפתיחה' : 'זמין להורדה'}`;
                     details.append(name, size);
@@ -488,7 +488,7 @@ function renderConversationAttachmentPreview() {
     name.className = 'block text-xs text-slate-100 truncate';
     name.textContent = file.name || 'קובץ';
     const size = document.createElement('small');
-    size.className = 'block text-[9px] text-slate-400 mt-0.5';
+    size.className = 'block text-[11px] text-slate-400 mt-0.5';
     size.textContent = window.formatBytes(file.size);
     details.append(name, size);
     const remove = document.createElement('button');
@@ -941,7 +941,7 @@ window.renderFloatingInbox = function() {
         .sort((a, b) => b.sentAt - a.sentAt);
 
     if (visibleMessages.length === 0 && adminConversations.length === 0) {
-        list.innerHTML = '<p class="text-[10px] text-slate-500 text-center py-4">אין התראות חדשות.</p>';
+        list.innerHTML = '<p class="text-[11px] text-slate-500 text-center py-4">אין התראות חדשות.</p>';
         if (badge) badge.classList.add('hidden');
         return;
     }
@@ -959,7 +959,7 @@ window.renderFloatingInbox = function() {
         meta.className = 'flex justify-between items-center gap-2 mb-1';
 
         const sender = document.createElement('span');
-        sender.className = 'text-[9px] font-bold text-cyan-300 truncate';
+        sender.className = 'text-[11px] font-bold text-cyan-300 truncate';
         sender.textContent = item.user.displayName || item.user.email || 'משתמש';
 
         const status = document.createElement('span');
@@ -971,7 +971,7 @@ window.renderFloatingInbox = function() {
         message.textContent = item.reply.text || 'הודעה חדשה';
 
         const action = document.createElement('span');
-        action.className = 'mt-2 text-[9px] font-bold text-cyan-300 flex items-center gap-1';
+        action.className = 'mt-2 text-[11px] font-bold text-cyan-300 flex items-center gap-1';
         action.innerHTML = '<i data-lucide="messages-square" class="w-3.5 h-3.5"></i> פתח שיחה';
 
         meta.append(sender, status);
@@ -992,7 +992,7 @@ window.renderFloatingInbox = function() {
         meta.className = 'flex justify-between items-center mb-1';
         
         const sender = document.createElement('span');
-        sender.className = 'text-[9px] font-bold text-amber-400';
+        sender.className = 'text-[11px] font-bold text-amber-400';
         sender.textContent = msg.sender || 'מנהל שמחת התורה';
         
         const time = document.createElement('span');
@@ -1027,10 +1027,10 @@ window.renderFloatingInbox = function() {
             const replyBox = document.createElement('div');
             replyBox.className = 'mt-2 rounded-lg border border-cyan-400/20 bg-cyan-400/10 p-2';
             const replyLabel = document.createElement('span');
-            replyLabel.className = 'block text-[9px] font-bold text-cyan-300 mb-1';
+            replyLabel.className = 'block text-[11px] font-bold text-cyan-300 mb-1';
             replyLabel.textContent = 'התשובה שלך';
             const replyText = document.createElement('p');
-            replyText.className = 'text-[10px] text-cyan-50 leading-relaxed whitespace-pre-wrap';
+            replyText.className = 'text-[11px] text-cyan-50 leading-relaxed whitespace-pre-wrap';
             replyText.textContent = msg.reply.text;
             replyBox.append(replyLabel, replyText);
             card.appendChild(replyBox);
@@ -1038,7 +1038,7 @@ window.renderFloatingInbox = function() {
 
         const openChatButton = document.createElement('button');
         openChatButton.type = 'button';
-        openChatButton.className = 'w-full mt-2 py-2 btn-secondary-dark rounded-lg text-[10px] font-bold flex items-center justify-center gap-1.5';
+        openChatButton.className = 'w-full mt-2 py-2 btn-secondary-dark rounded-lg text-[11px] font-bold flex items-center justify-center gap-1.5';
         openChatButton.innerHTML = '<i data-lucide="messages-square" class="w-3.5 h-3.5"></i> פתח בצ׳אט';
         openChatButton.onclick = event => {
             event.stopPropagation();

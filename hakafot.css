@@ -402,6 +402,9 @@ html[data-motion="calm"] .motion-pause { display: none; }
     --rx: calc(var(--hero-w) * .84);
     --ry: calc(var(--hero-h) * .435);
     --tile-w: 144px;
+    /* כשכותרת המדף הייתה נופלת בדיוק מאחורי הסרגל הצף, היא יורדת אל מתחת למסך */
+    --deck-gap: calc(100svh - var(--header-h) - var(--hero-h) - 28px);
+    margin-block-end: min(max(0px, var(--deck-gap)), max(0px, (120px - var(--deck-gap)) * 999));
   }
   .palette-trigger { display: none; }
   .entry-top { gap: 12px; translate: 0 -59%; }
@@ -688,7 +691,8 @@ body.archive-wide:not(.gallery-locked) .gallery-layout { grid-template-areas: "s
   gap: 7px;
   min-inline-size: 0;
   min-block-size: calc(var(--control) - 6px);
-  padding: 3px 12px 3px 5px;
+  padding-block: 3px;
+  padding-inline: 5px 12px;
   border: 0;
   border-radius: 17px;
   background: transparent;
@@ -772,9 +776,36 @@ body.archive-wide:not(.gallery-locked) .gallery-layout { grid-template-areas: "s
 body:has(.gallery-toolbar:is(.has-open-filters, .has-open-search)) .dock,
 body:has(#bulkSelectionBar:not(.hidden)) .dock { translate: 0 140%; visibility: hidden; transition: translate 260ms var(--ease-out), visibility 0s 260ms; }
 @media (max-width: 1099px) {
-  /* הקצה השמאלי נמוג: יש עוד כלים בגלילה */
-  .dock-track { padding-inline-end: 22px; -webkit-mask-image: linear-gradient(90deg, transparent, #000 26px); mask-image: linear-gradient(90deg, transparent, #000 26px); }
+  /* יש עוד כלים בגלילה: חץ בקצה הסרגל (data-more מ-hakafa-ui.js) */
+  .dock[data-more]::after {
+    content: "‹";
+    position: absolute;
+    inset-block: 1px;
+    left: 11px;
+    display: grid;
+    place-items: center;
+    inline-size: 26px;
+    border-radius: 23px 0 0 23px;
+    background-color: var(--surface-raised);
+    color: var(--ink-1);
+    font: 700 1.25rem/1 var(--font-sans);
+    direction: ltr;
+  }
 }
+@media (max-width: 767px) {
+  /* מספר שלם של כפתורים ברוחב המסך, והגלילה נעצרת על כפתור שלם */
+  .dock { --dock-cols: 4; }
+  .dock-track { padding-inline-end: 30px; scroll-padding-inline: 4px 30px; scroll-snap-type: x mandatory; }
+  .dock .toolbar-cluster { gap: 4px; }
+  .dock .toolbar-divider { display: none; }
+  .dock .tool-button {
+    inline-size: calc((100vw - 52px) / var(--dock-cols) - 4px);
+    min-inline-size: 0;
+    padding-inline: 2px;
+    scroll-snap-align: start;
+  }
+}
+@media (min-width: 480px) and (max-width: 767px) { .dock { --dock-cols: 6; } }
 @media (min-width: 1100px) {
   .dock-track { overflow: visible; }
 }

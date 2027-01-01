@@ -986,6 +986,28 @@ function scopedGalleryImages() {
     return filtered;
 }
 
+// הרשת ריקה: למה, ומה אפשר לעשות. תיקייה ריקה אינה "ארכיון ריק".
+function emptyGalleryMessage() {
+    const state = window.state;
+    if (state.imagesError) return ['הפריטים לא נטענו', 'אפשר לבדוק את החיבור לרשת ולרענן את הדף.'];
+    if (state.tempSearchResults != null || String(state.searchQuery || '').trim()) return ['לא נמצאו פריטים', 'אפשר לנסות מילה אחרת או לנקות את החיפוש.'];
+    if (window.hasActiveGalleryFilters()) return ['אין פריטים שמתאימים לסינון', 'אפשר לשנות את הסינון או לנקות אותו.'];
+    if (state.activeFolderId === 'favorites') return ['עדיין אין מועדפים', 'לחיצה על הלב שעל תמונה שומרת אותה כאן.'];
+    if (state.activeFolderId === 'all') return ['הארכיון ריק כרגע', 'תמונות וסרטונים יופיעו כאן אחרי שיועלו.'];
+    const nested = (state.folders || []).some(folder => folder.parentId && folder.parentId === state.activeFolderId);
+    return nested
+        ? ['אין פריטים בתיקייה עצמה', 'אפשר להיכנס לתת־התיקיות שלה.']
+        : ['התיקייה ריקה', 'עדיין לא הועלו אליה תמונות או סרטונים.'];
+}
+
+function describeEmptyGallery() {
+    const [title, text] = emptyGalleryMessage();
+    const titleElement = document.getElementById('emptyStateTitle');
+    const textElement = document.getElementById('emptyStateText');
+    if (titleElement) titleElement.textContent = title;
+    if (textElement) textElement.textContent = text;
+}
+
 // שנה וחודש עבריים: האפשרויות נגזרות מהפריטים שבתיקייה הפעילה (מה שנטען),
 // והבחירה הנוכחית נשארת ברשימה גם כשאין לה פריטים, כדי שהבחירה לא "תקפוץ".
 // סינון פעיל בתיקייה שטרם נטענה כולה מושך את שאר העמודים ברקע (כמו חיפוש).
@@ -2111,6 +2133,7 @@ window._doRenderImages = function() {
         grid.classList.add('hidden');
         // בזמן טעינת תיקייה אין עדיין מה להציג — וגם לא "אין פריטים".
         const loading = Boolean(window.state.imagesLoading);
+        describeEmptyGallery();
         emptyState.classList.toggle('hidden', loading); emptyState.classList.toggle('flex', !loading);
         updateGalleryLoadMore();
         window.noteGalleryRendered?.();
@@ -2990,7 +3013,7 @@ window.renderSelectedUploadQueue = function(inputIds, containerId) {
         const body = document.createElement('div');
         body.className = 'min-w-0 flex-1';
         const name = document.createElement('p');
-        name.className = 'text-[10px] font-bold text-slate-200 truncate';
+        name.className = 'text-[11px] font-bold text-slate-200 truncate';
         name.textContent = displayName;
         const size = document.createElement('p');
         size.className = 'upload-queue-size text-[8px] text-slate-500';
@@ -3013,7 +3036,7 @@ window.renderSelectedUploadQueue = function(inputIds, containerId) {
         track.appendChild(bar);
         body.append(name, size, track);
         const status = document.createElement('span');
-        status.className = 'upload-queue-status text-[9px] text-slate-400';
+        status.className = 'upload-queue-status text-[11px] text-slate-400';
         status.textContent = 'ממתין';
         const cancel = document.createElement('button');
         cancel.type = 'button';
@@ -3077,7 +3100,7 @@ function updateUploadQueueItem(containerId, index, state, label, progress) {
     row.dataset.uploadState = state;
     if (status) {
         if (status.textContent !== label) status.textContent = label;
-        status.className = `upload-queue-status text-[9px] ${UPLOAD_STATE_TEXT_CLASS[state] || 'text-slate-400'}`;
+        status.className = `upload-queue-status text-[11px] ${UPLOAD_STATE_TEXT_CLASS[state] || 'text-slate-400'}`;
     }
     const value = state === 'success' ? 1 : progress;
     if (typeof value === 'number' && Number.isFinite(value)) {

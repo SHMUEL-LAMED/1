@@ -418,7 +418,7 @@ async function initFirebase() {
                 if(floatingSignedOutView) floatingSignedOutView.classList.remove('hidden');
                 if(floatingSignedInView) floatingSignedInView.classList.add('hidden');
                 if(floatingWidgetBadge) floatingWidgetBadge.classList.add('hidden');
-                if(floatingInboxList) floatingInboxList.innerHTML = '<p class="text-[10px] text-slate-500 text-center py-4">התחבר כדי לראות הודעות.</p>';
+                if(floatingInboxList) floatingInboxList.innerHTML = '<p class="text-[11px] text-slate-500 text-center py-4">התחבר כדי לראות הודעות.</p>';
     
                 window.clearDriveConnection?.();
                 window.firestoreUnsubscribers.forEach(unsubscribe => { try { unsubscribe(); } catch (error) {} });

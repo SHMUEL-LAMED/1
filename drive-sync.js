@@ -801,11 +801,11 @@ function addDriveFolderRow(url = '', label = '', autoSync = true) {
     <input type="text" value="${escapeHtml(url)}"
       placeholder="https://drive.google.com/drive/folders/..."
       dir="ltr"
-      class="flex-[3] rounded-lg px-2 py-1 text-[9px] bg-white/5 border border-white/10 text-white focus:outline-none focus:ring-1 focus:ring-amber-500/40 min-w-0">
+      class="flex-[3] rounded-lg px-2 py-1 text-[11px] bg-white/5 border border-white/10 text-white focus:outline-none focus:ring-1 focus:ring-amber-500/40 min-w-0">
     <input type="text" value="${escapeHtml(label)}"
       placeholder="שם (אופציונלי)"
-      class="flex-[2] rounded-lg px-2 py-1 text-[9px] bg-white/5 border border-white/10 text-white focus:outline-none focus:ring-1 focus:ring-amber-500/40 min-w-0">
-    <label class="flex items-center gap-1 text-[9px] text-slate-400 whitespace-nowrap cursor-pointer">
+      class="flex-[2] rounded-lg px-2 py-1 text-[11px] bg-white/5 border border-white/10 text-white focus:outline-none focus:ring-1 focus:ring-amber-500/40 min-w-0">
+    <label class="flex items-center gap-1 text-[11px] text-slate-400 whitespace-nowrap cursor-pointer">
       <input type="checkbox" ${autoSync !== false ? 'checked' : ''}
 class="rounded border-white/20 text-amber-500 focus:ring-amber-500">
       אוטו

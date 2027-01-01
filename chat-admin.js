@@ -172,10 +172,10 @@ window.renderAdminMessageUsers = function() {
         name.className = 'font-extrabold text-sm text-white truncate';
         name.textContent = user.displayName || 'משתמש Google';
         const email = document.createElement('p');
-        email.className = 'text-[10px] text-slate-400 truncate mt-0.5';
+        email.className = 'text-[11px] text-slate-400 truncate mt-0.5';
         email.textContent = user.email || 'ללא כתובת מייל';
         const role = document.createElement('p');
-        role.className = 'text-[10px] text-amber-400 mt-2';
+        role.className = 'text-[11px] text-amber-400 mt-2';
         role.textContent = roleLabels[user.role] || 'ללא דרגה';
         body.append(name, email, role);
         card.append(checkbox, avatar, body);

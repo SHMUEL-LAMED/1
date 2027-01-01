@@ -107,7 +107,14 @@ function initShelf() {
 // --- הסרגל הצף: הכפתור שמתחת לסמן גדל, ושכניו קצת פחות. ---
 function initDock() {
     const track = document.querySelector('.dock-track');
-    if (!track || !finePointer()) return;
+    if (!track) return;
+    // data-more: יש עוד כלים בהמשך הגלילה, והחץ שבקצה הסרגל מוצג.
+    const markMore = () => track.parentElement.toggleAttribute('data-more', track.scrollWidth - track.clientWidth - Math.abs(track.scrollLeft) > 4);
+    track.addEventListener('scroll', perFrame(markMore), { passive: true });
+    new ResizeObserver(markMore).observe(track);
+    new MutationObserver(markMore).observe(track, { subtree: true, attributes: true, attributeFilter: ['class'] });
+    markMore();
+    if (!finePointer()) return;
     const buttons = () => track.querySelectorAll('.tool-button');
     track.addEventListener('pointermove', perFrame(event => {
         if (motionIsCalm()) return;

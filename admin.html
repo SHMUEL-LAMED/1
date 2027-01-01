@@ -705,7 +705,7 @@
                         <div id="statsCharts" class="stats-charts"></div>
                         <details class="stats-table-details">
                             <summary>הצגת הנתונים כטבלה</summary>
-                            <div id="statsTable" class="stats-table-wrap"></div>
+                            <div id="statsTable" class="stats-table-wrap" role="region" aria-label="טבלת הנתונים" tabindex="0"></div>
                         </details>
                         <div class="stats-top-grid">
                             <section aria-labelledby="statsTopFoldersTitle">
@@ -732,7 +732,7 @@
                         <p>פעם ביום התחזוקה בענן סופרת את הקבצים באחסון לפי סוג, את גודל מסד הנתונים ואת העיבודים של החודש. כשהנפח עובר את הסף שקובעים כאן, מנהלי־העל מקבלים מייל אחד ביום לכל היותר.</p>
                         <p id="storageSummary" class="admin-note">טוען…</p>
                         <div id="storageQuota" class="storage-quota"></div>
-                        <div class="stats-table-wrap">
+                        <div class="stats-table-wrap" role="region" aria-label="טבלת האחסון והעלויות" tabindex="0">
                             <table class="stats-table">
                                 <caption>האחסון לפי סוג</caption>
                                 <thead><tr><th scope="col">סוג</th><th scope="col">קבצים</th><th scope="col">נפח</th></tr></thead>
@@ -874,7 +874,7 @@
                             <button type="button" class="admin-filter-chip" data-errors-filter="resolved" onclick="setClientErrorsFilter('resolved')">טופלו</button>
                         </div>
                         <p id="clientErrorsStatus" class="field-hint" role="status" aria-live="polite">הרשימה נטענת בפתיחת המסך.</p>
-                        <div class="admin-table-wrap">
+                        <div class="admin-table-wrap" role="region" aria-label="טבלת השגיאות" tabindex="0">
                             <table class="admin-table admin-errors-table">
                                 <thead>
                                     <tr>

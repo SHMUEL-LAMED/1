@@ -193,6 +193,7 @@ export function renderManagedUsers() {
         controls.className = 'flex gap-2';
         const roleSelect = document.createElement('select');
         roleSelect.className = 'flex-1 text-[11px] py-1.5 px-2';
+        roleSelect.setAttribute('aria-label', `דרגת ההרשאה של ${profile.displayName || profile.email || 'המשתמש'}`);
         roleOptions.forEach(([value, label]) => {
             const option = document.createElement('option');
             option.value = value;
@@ -331,6 +332,8 @@ export function renderPendingUsers() {
 
         const roleSelect = document.createElement('select');
         roleSelect.className = 'w-full text-[11px] py-1.5 px-2';
+        const personName = profile.displayName || profile.email || 'המשתמש';
+        roleSelect.setAttribute('aria-label', `דרגת ההרשאה ל${personName} אחרי האישור`);
         [
             ['viewer', 'דרגה 1 — העלאה לאחר אישור'],
             ['uploader', 'דרגה 2 — העלאת תמונות ללא אישור'],
@@ -364,12 +367,16 @@ export function renderPendingUsers() {
         msgBtn.type = 'button';
         msgBtn.className = 'btn-secondary-dark px-3 py-2 text-[11px]';
         msgBtn.innerHTML = '<i data-lucide="message-square" class="w-3.5 h-3.5"></i>';
+        msgBtn.title = 'שליחת הודעה';
+        msgBtn.setAttribute('aria-label', `שליחת הודעה אל ${personName}`);
         msgBtn.onclick = () => window.openAdminMessagesForUser(profile.uid);
 
         const emailBtn = document.createElement('button');
         emailBtn.type = 'button';
         emailBtn.className = 'btn-secondary-dark px-3 py-2 text-[11px]';
         emailBtn.innerHTML = '<i data-lucide="mail" class="w-3.5 h-3.5"></i>';
+        emailBtn.title = 'שליחת דוא״ל';
+        emailBtn.setAttribute('aria-label', `שליחת דוא״ל אל ${personName}`);
         emailBtn.onclick = () => window.sendDirectMail(profile.email, profile.displayName);
 
         actions.append(approve, msgBtn, emailBtn, reject);

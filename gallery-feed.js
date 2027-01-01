@@ -114,6 +114,7 @@ async function loadFolderImages(folderId, { force = false } = {}) {
     window.state.images = [];
     window.state.imagesHasMore = false;
     window.state.imagesLoading = true;
+    window.state.imagesError = false;
     window.renderImages?.();
     try {
         const page = await fetchFolderPage(id);
@@ -127,6 +128,7 @@ async function loadFolderImages(folderId, { force = false } = {}) {
     } catch (error) {
         if (token === activeLoadToken) {
             window.state.imagesLoading = false;
+            window.state.imagesError = true;
             window.renderImages?.();
         }
         showLoadError(error);
