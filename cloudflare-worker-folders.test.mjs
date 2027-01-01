@@ -588,7 +588,8 @@ test("מי שאינו מנהל אינו רושם פריט שמצביע על קו
     const write = (id, data) => call(jsonRequest(`/data/${collection}/${id}`, "PUT", { data: { id, title: "x", ...data } }, token));
     for (const data of [
       { r2Key: foreign }, { thumbnailR2Key: foreign }, { r2Key: [foreign] }, { r2Key: `approved/${uid}/../google-admin/img-1.jpg` },
-      { url: `${API}/media/${foreign}` }, { thumbnailUrl: `${API}/media/approved/google%2Dadmin/img-1.jpg` }
+      { url: `${API}/media/${foreign}` }, { thumbnailUrl: `${API}/media/approved/google%2Dadmin/img-1.jpg` },
+      { url: `${API}/media/approved%2Fgoogle-admin%2Fimg-1.jpg` }, { url: `${API}/media/approved%252Fgoogle-admin%252Fimg-1.jpg` }
     ]) {
       const result = await write("stolen", data);
       assert.ok([400, 403].includes(result.status), `${JSON.stringify(data)} ${result.text}`);

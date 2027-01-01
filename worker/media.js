@@ -167,10 +167,13 @@ function assertOwnMediaFiles(data, existing, uid) {
   for (const field of ["url", "thumbnailUrl"]) {
     const value = data?.[field];
     if (!value || value === existing?.[field]) continue;
-    let pathname = "";
-    try { pathname = decodeURIComponent(new URL(String(value)).pathname); } catch { continue; }
-    const key = /^\/media\/((?:approved|pending)\/.+)$/.exec(pathname)?.[1];
-    if (key && !own(key)) reject();
+    let key = "";
+    // אותו פענוח של נתיב המדיה עצמו, כולל קידוד כפול; מה שהוא דוחה אינו קובץ.
+    try {
+      const { pathname } = new URL(String(value));
+      if (pathname.startsWith("/media/")) key = decodeObjectKey(pathname, "/media/");
+    } catch { continue; }
+    if (/^(approved|pending)\//.test(key) && !own(key)) reject();
   }
 }
 
